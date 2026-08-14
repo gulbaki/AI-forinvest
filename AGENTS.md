@@ -29,7 +29,7 @@ NestJS API
 - LangGraph is the only runtime orchestrator.
 - Each specialist agent may access only its own adapter/tool.
 - Market data comes through Yahoo Finance MCP.
-- News comes through Brave Search MCP.
+- News comes through Tavily Search MCP.
 - Document retrieval uses Gemini embeddings and Chroma.
 - Portfolio calculations are deterministic TypeScript; the LLM only explains calculated results.
 - Langflow is a visual companion artifact, not a second runtime orchestrator.

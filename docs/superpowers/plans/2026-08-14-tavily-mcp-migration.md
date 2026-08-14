@@ -269,10 +269,10 @@ npm run lint
 npm run typecheck
 npm run build
 npm audit --omit=dev
-docker compose config
+docker compose config --quiet
 ```
 
-Expected: all commands exit 0, all Jest suites pass, and audit reports zero production vulnerabilities.
+Expected: all commands exit 0, all Jest suites pass, audit reports zero production vulnerabilities, and Compose validation prints no interpolated secret values.
 
 - [ ] **Step 4: Verify local secrets without printing them**
 

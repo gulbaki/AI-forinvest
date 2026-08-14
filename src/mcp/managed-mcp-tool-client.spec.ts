@@ -95,7 +95,7 @@ describe('ManagedMcpToolClient', () => {
     await expect(
       client.callTool({
         server: 'tavily-search',
-        tool: 'brave_news_search',
+        tool: 'tavily_search',
         arguments: { query: 'AAPL' },
       }),
     ).rejects.toBeInstanceOf(McpTimeoutError);
@@ -208,7 +208,7 @@ describe('ManagedMcpToolClient', () => {
     await expect(
       client.callTool({
         server: 'tavily-search',
-        tool: 'brave_news_search',
+        tool: 'tavily_search',
         arguments: { query: 'AAPL' },
       }),
     ).rejects.toBeInstanceOf(McpTimeoutError);

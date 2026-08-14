@@ -88,7 +88,7 @@
           "node": {
             "display_name": "",
             "documentation": "",
-            "description": "# News Agent\n\nBrave Search MCP `brave_news_search`. Keeps title, URL, and excerpt references.",
+            "description": "# News Agent\n\nTavily MCP `tavily_search`. Keeps title, URL, and excerpt references.",
             "template": { "backgroundColor": "green" }
           }
         }

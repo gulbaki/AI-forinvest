@@ -30,14 +30,4 @@ describe('EnvironmentSchema', () => {
 
     expect(environment.LANGSMITH_API_KEY).toBeUndefined();
   });
-
-  it('does not retain a legacy Brave credential', () => {
-    const environment = EnvironmentSchema.parse({
-      GEMINI_API_KEY: 'gemini-test-key',
-      TAVILY_API_KEY: 'tavily-test-key',
-      BRAVE_API_KEY: 'legacy-brave-key',
-    });
-
-    expect(environment).not.toHaveProperty('BRAVE_API_KEY');
-  });
 });

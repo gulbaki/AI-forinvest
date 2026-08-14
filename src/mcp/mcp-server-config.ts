@@ -6,7 +6,6 @@ import type { McpServerConfigs } from './stdio-mcp-session-factory.js';
 
 export const YAHOO_FINANCE_MCP_REVISION =
   '241e52316729474cabfb3e338a74c0e6ad4b25e0';
-export const TAVILY_MCP_VERSION = '0.2.22';
 
 export interface McpServerConfigInput {
   tavilyApiKey: string;

@@ -9,7 +9,7 @@ This project is a research assistant, not investment advice.
 - NestJS API with DTO validation, Swagger, structured errors, and health checks.
 - Gemini structured generation and Gemini embeddings.
 - Yahoo Finance MCP for historical prices and stock information.
-- Brave Search MCP for current portfolio news.
+- Tavily MCP for current portfolio news.
 - PDF, Markdown, and text ingestion with page-aware citations.
 - Chroma vector storage and retrieval.
 - LangGraph orchestration across Supervisor, Market, RAG, News, Portfolio, and Synthesis agents.
@@ -26,7 +26,7 @@ flowchart LR
     API["NestJS API"] --> SUP["Supervisor"]
     SUP --> MARKET["Market Agent\nYahoo Finance MCP"]
     MARKET --> RAG["RAG Agent\nGemini + Chroma"]
-    RAG --> NEWS["News Agent\nBrave MCP"]
+    RAG --> NEWS["News Agent\nTavily MCP"]
     NEWS --> PORT["Portfolio Agent\nDeterministic optimizer"]
     PORT --> SYN["Synthesis Agent\nGemini"]
     SYN --> JSON["Cited JSON response"]
@@ -84,7 +84,7 @@ Private chain-of-thought is neither returned nor logged. It is not a reliable au
 - Docker Desktop or a local Chroma server.
 - Python 3.11+ and `uvx` for Yahoo Finance MCP when running outside Docker.
 - Gemini API key.
-- Brave Search API key.
+- Tavily API key (the free plan requires no credit card).
 
 ## Local setup
 
@@ -94,7 +94,9 @@ Private chain-of-thought is neither returned nor logged. It is not a reliable au
    cp .env.example .env
    ```
 
-2. Add `GEMINI_API_KEY` and `BRAVE_API_KEY` to `.env`. Do not commit `.env`.
+2. Add `GEMINI_API_KEY` and `TAVILY_API_KEY` to `.env`. Do not commit `.env` or place API keys in MCP URLs.
+
+   When validating Compose configuration, use `docker compose config --quiet`; the normal verbose form can print interpolated environment values.
 
 3. Install dependencies:
 
@@ -137,7 +139,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-The app image includes Node.js, Python, pinned `uv`, and Brave Search MCP `2.1.0`. Yahoo Finance MCP is fetched from a pinned commit rather than a moving branch. Chroma data is stored in the `chroma_data` volume. Local documents are mounted read-only at `/app/data/documents`.
+The app image includes Node.js, Python, pinned `uv`, and the lockfile-pinned Tavily MCP `0.2.22` package. Tavily runs locally over stdio and receives its credential only through the child-process environment. Yahoo Finance MCP is fetched from a pinned commit rather than a moving branch. Chroma data is stored in the `chroma_data` volume. Local documents are mounted read-only at `/app/data/documents`.
 
 To ingest from the running app image:
 
@@ -237,7 +239,7 @@ src/
   cli/             Document ingestion command
   market/          Yahoo Finance Market Agent
   mcp/             MCP session and stdio adapters
-  news/            Brave Search News Agent
+  news/            Tavily Search News Agent
   orchestration/   Supervisor and LangGraph workflow
   portfolio/       Deterministic constraint optimizer
   rag/             PDF loading, embeddings, Chroma, retrieval
@@ -253,7 +255,7 @@ docs/langflow/     Importable visual companion
 | `GEMINI_API_KEY`         | For analysis/ingestion | Gemini generation and embeddings           |
 | `GEMINI_MODEL`           | No                     | Structured synthesis model                 |
 | `GEMINI_EMBEDDING_MODEL` | No                     | Document/query embedding model             |
-| `BRAVE_API_KEY`          | For news analysis      | Brave Search MCP                           |
+| `TAVILY_API_KEY`         | For news analysis      | Tavily Search MCP                          |
 | `CHROMA_URL`             | No                     | Chroma server URL                          |
 | `PORT`                   | No                     | NestJS port, default `3000`                |
 | `MCP_TIMEOUT_MS`         | No                     | MCP connect/tool deadline, default `15000` |
@@ -263,11 +265,11 @@ docs/langflow/     Importable visual companion
 
 ## External integrations
 
-Runtime MCP packages are revision-pinned in `src/mcp/mcp-server-config.ts` for reproducible demos. The first Yahoo MCP launch still requires network access so `uvx` can populate its cache.
+Yahoo MCP is revision-pinned in `src/mcp/mcp-server-config.ts`, while Tavily MCP is exact-version pinned in `package.json` and `package-lock.json` for reproducible demos. The first Yahoo MCP launch still requires network access so `uvx` can populate its cache.
 MCP connections and tool calls use a configurable deadline, one bounded transient retry, shared in-flight sessions, and best-effort bounded cleanup. Yahoo responses are validated so the upstream server's plain-text error messages cannot be cited as market data.
 
 - [Yahoo Finance MCP](https://github.com/Alex2Yang97/yahoo-finance-mcp)
-- [Brave Search MCP](https://github.com/brave/brave-search-mcp-server)
+- [Tavily MCP](https://docs.tavily.com/documentation/mcp)
 - [LangGraph.js](https://docs.langchain.com/oss/javascript/langgraph/overview)
 - [Chroma](https://docs.trychroma.com/guides/deploy/docker)
 - [Langflow flow import](https://docs.langflow.org/concepts-flows-import)
