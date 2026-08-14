@@ -4,6 +4,15 @@ import type { AgentResult } from '../analysis/agent-result.js';
 import type { SourceReference } from '../analysis/source-reference.js';
 import type { MarketAgentInput } from '../market/market-agent-input.js';
 import type { NewsAgentInput } from '../news/news-agent.js';
+import type {
+  PortfolioAgentInput,
+  PortfolioAgentOutput,
+} from '../portfolio/portfolio-agent.js';
+import type {
+  PortfolioConstraints,
+  PortfolioHolding,
+  PortfolioOptimizationResult,
+} from '../portfolio/portfolio-optimizer.js';
 import type { RagAgentInput } from '../rag/rag-agent.js';
 import type {
   SynthesisAgentInput,
@@ -15,11 +24,18 @@ import type {
 } from './supervisor-router.js';
 
 type SpecialistName = 'market' | 'rag' | 'news';
-type AgentResults = Partial<Record<SpecialistName, AgentResult>>;
+type AgentName = SpecialistName | 'portfolio';
+type AgentResults = Partial<Record<AgentName, AgentResult>>;
+
+export interface PortfolioRequest {
+  holdings: PortfolioHolding[];
+  constraints: PortfolioConstraints;
+}
 
 export interface FinancialAnalysisInput {
   query: string;
   tickers: string[];
+  portfolio?: PortfolioRequest;
 }
 
 export interface FinancialAnalysisOutput {
@@ -30,6 +46,7 @@ export interface FinancialAnalysisOutput {
   warnings: string[];
   decision: SupervisorDecision;
   agentResults: AgentResults;
+  portfolioRecommendation?: PortfolioOptimizationResult;
 }
 
 interface MarketAgentPort {
@@ -48,17 +65,28 @@ interface SynthesisAgentPort {
   run(input: SynthesisAgentInput): Promise<SynthesisAgentOutput>;
 }
 
+interface PortfolioAgentPort {
+  run(
+    input: PortfolioAgentInput,
+  ): PortfolioAgentOutput | Promise<PortfolioAgentOutput>;
+}
+
 export interface FinancialAnalysisDependencies {
   router: SupervisorRouter;
   marketAgent: MarketAgentPort;
   ragAgent: RagAgentPort;
   newsAgent: NewsAgentPort;
+  portfolioAgent: PortfolioAgentPort;
   synthesisAgent: SynthesisAgentPort;
 }
 
 const WorkflowState = Annotation.Root({
   query: Annotation<string>(),
   tickers: Annotation<string[]>(),
+  portfolioRequest: Annotation<PortfolioRequest | undefined>({
+    reducer: (_current, update) => update,
+    default: () => undefined,
+  }),
   decision: Annotation<SupervisorDecision>(),
   agentResults: Annotation<AgentResults>({
     reducer: (current, update) => ({ ...current, ...update }),
@@ -79,6 +107,12 @@ const WorkflowState = Annotation.Root({
   citations: Annotation<string[]>({
     reducer: (_current, update) => update,
     default: () => [],
+  }),
+  portfolioRecommendation: Annotation<
+    PortfolioOptimizationResult | undefined
+  >({
+    reducer: (_current, update) => update,
+    default: () => undefined,
   }),
 });
 
@@ -156,6 +190,39 @@ export class FinancialAnalysisWorkflow {
             )
           : {},
       )
+      .addNode('portfolio', async (state) => {
+        if (state.portfolioRequest === undefined) {
+          return {};
+        }
+
+        const marketResult = state.agentResults.market;
+        if (marketResult === undefined) {
+          return {
+            failedAgents: ['portfolio'],
+            warnings: [
+              'portfolio agent failed: market evidence is unavailable',
+            ],
+          };
+        }
+
+        try {
+          const output = await dependencies.portfolioAgent.run({
+            holdings: state.portfolioRequest.holdings,
+            constraints: state.portfolioRequest.constraints,
+            marketResult,
+          });
+          return {
+            agentResults: { portfolio: output.result },
+            portfolioRecommendation: output.recommendation,
+            warnings: output.result.warnings,
+          };
+        } catch (error) {
+          return {
+            failedAgents: ['portfolio'],
+            warnings: [`portfolio agent failed: ${errorMessage(error)}`],
+          };
+        }
+      })
       .addNode('synthesis', async (state) => {
         try {
           const result = await dependencies.synthesisAgent.run({
@@ -179,11 +246,17 @@ export class FinancialAnalysisWorkflow {
       .addEdge('supervisor', 'market')
       .addEdge('market', 'rag')
       .addEdge('rag', 'news')
-      .addEdge('news', 'synthesis')
+      .addEdge('news', 'portfolio')
+      .addEdge('portfolio', 'synthesis')
       .addEdge('synthesis', END)
       .compile();
 
-    this.invokeGraph = (input) => graph.invoke(input);
+    this.invokeGraph = (input) =>
+      graph.invoke({
+        query: input.query,
+        tickers: input.tickers,
+        portfolioRequest: input.portfolio,
+      });
   }
 
   async analyze(input: FinancialAnalysisInput): Promise<FinancialAnalysisOutput> {
@@ -197,6 +270,7 @@ export class FinancialAnalysisWorkflow {
       warnings: state.warnings,
       decision: state.decision,
       agentResults: state.agentResults,
+      portfolioRecommendation: state.portfolioRecommendation,
     };
   }
 }

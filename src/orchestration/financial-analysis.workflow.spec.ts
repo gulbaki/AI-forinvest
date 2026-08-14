@@ -1,4 +1,6 @@
 import type { AgentResult } from '../analysis/agent-result.js';
+import { PortfolioAgent } from '../portfolio/portfolio-agent.js';
+import { PortfolioOptimizer } from '../portfolio/portfolio-optimizer.js';
 import { FinancialAnalysisWorkflow } from './financial-analysis.workflow.js';
 import { SupervisorRouter } from './supervisor-router.js';
 
@@ -31,6 +33,7 @@ describe('FinancialAnalysisWorkflow', () => {
       marketAgent: { run: marketRun },
       ragAgent: { run: ragRun },
       newsAgent: { run: newsRun },
+      portfolioAgent: { run: jest.fn() },
       synthesisAgent: { run: synthesisRun },
     });
 
@@ -55,6 +58,7 @@ describe('FinancialAnalysisWorkflow', () => {
       marketAgent: { run: jest.fn().mockRejectedValue(new Error('Yahoo unavailable')) },
       ragAgent: { run: jest.fn().mockResolvedValue(emptyResult) },
       newsAgent: { run: jest.fn().mockResolvedValue(emptyResult) },
+      portfolioAgent: { run: jest.fn() },
       synthesisAgent: {
         run: jest.fn().mockResolvedValue({
           answer: 'Partial answer.',
@@ -71,5 +75,57 @@ describe('FinancialAnalysisWorkflow', () => {
 
     expect(result.status).toBe('partial');
     expect(result.warnings).toContain('market agent failed: Yahoo unavailable');
+  });
+
+  it('runs the deterministic Portfolio Agent inside the graph', async () => {
+    const marketResult: AgentResult = {
+      summary: JSON.stringify({
+        period: '1y',
+        tickers: [
+          {
+            ticker: 'MSFT',
+            observations: 252,
+            endClose: 500,
+            totalReturnPercent: 8,
+            currentPrice: 500,
+            dividendYield: 0.008,
+            sector: 'technology',
+            beta: 0.9,
+          },
+        ],
+      }),
+      sources: [],
+      warnings: [],
+    };
+    const workflow = new FinancialAnalysisWorkflow({
+      router: new SupervisorRouter(),
+      marketAgent: { run: jest.fn().mockResolvedValue(marketResult) },
+      ragAgent: { run: jest.fn().mockResolvedValue(emptyResult) },
+      newsAgent: { run: jest.fn().mockResolvedValue(emptyResult) },
+      portfolioAgent: new PortfolioAgent(new PortfolioOptimizer()),
+      synthesisAgent: {
+        run: jest.fn().mockResolvedValue({
+          answer: 'No feasible allocation.',
+          citations: [],
+          warnings: [],
+        }),
+      },
+    });
+
+    const result = await workflow.analyze({
+      query: 'Optimize this portfolio',
+      tickers: ['MSFT'],
+      portfolio: {
+        holdings: [{ ticker: 'MSFT', shares: 50 }],
+        constraints: {
+          maxRisk: 'medium',
+          minDividendYield: 2,
+          sector: 'technology',
+        },
+      },
+    });
+
+    expect(result.portfolioRecommendation?.status).toBe('infeasible');
+    expect(result.agentResults.portfolio?.warnings).toHaveLength(1);
   });
 });

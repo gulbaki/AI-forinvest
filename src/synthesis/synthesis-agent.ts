@@ -11,7 +11,9 @@ const SynthesisOutputSchema = z.object({
 
 export interface SynthesisAgentInput {
   query: string;
-  agentResults: Partial<Record<'market' | 'rag' | 'news', AgentResult>>;
+  agentResults: Partial<
+    Record<'market' | 'rag' | 'news' | 'portfolio', AgentResult>
+  >;
 }
 
 export interface SynthesisAgentOutput {
