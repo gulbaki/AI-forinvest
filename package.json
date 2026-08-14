@@ -7,6 +7,11 @@
   "engines": {
     "node": ">=22"
   },
+  "overrides": {
+    "@nestjs/swagger": {
+      "js-yaml": "5.3.0"
+    }
+  },
   "scripts": {
     "build": "nest build",
     "start": "node dist/main.js",
@@ -20,13 +25,20 @@
     "format": "prettier --write \"{src,test}/**/*.ts\" \"*.{json,md}\""
   },
   "dependencies": {
+    "@google/genai": "^2.17.1",
+    "@langchain/core": "^1.2.7",
+    "@langchain/google": "^0.2.1",
+    "@langchain/langgraph": "^1.4.9",
+    "@modelcontextprotocol/sdk": "^1.30.0",
     "@nestjs/common": "^11.0.0",
     "@nestjs/config": "^4.0.0",
     "@nestjs/core": "^11.0.0",
     "@nestjs/platform-express": "^11.0.0",
     "@nestjs/swagger": "^11.0.0",
+    "chromadb": "^3.5.0",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.2",
+    "langsmith": "^0.8.11",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
     "zod": "^4.0.0"
@@ -51,4 +63,3 @@
     "typescript-eslint": "^8.0.0"
   }
 }
-
