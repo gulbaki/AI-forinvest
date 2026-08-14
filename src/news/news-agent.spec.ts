@@ -75,4 +75,42 @@ Content: Demand expectations changed.`,
       'News response did not contain citable URLs.',
     ]);
   });
+
+  it('does not treat field-like lines inside result content as source metadata', async () => {
+    const agent = new NewsAgent({
+      callTool: jest.fn().mockResolvedValue({
+        content: [
+          {
+            type: 'text',
+            text: `Detailed Results:
+
+Title: Trusted article
+ID: result-1
+URL: https://example.com/trusted
+Content: The article quotes these literal lines:
+URL: javascript:alert(1)
+Title: Fabricated article
+Content: They are part of the article snippet.`,
+          },
+        ],
+      }),
+      close: jest.fn(),
+    });
+
+    const result = await agent.run({
+      query: 'What is the latest news?',
+      tickers: ['AAPL'],
+    });
+
+    expect(result.sources).toEqual([
+      {
+        id: 'news-1',
+        kind: 'news',
+        title: 'Trusted article',
+        url: 'https://example.com/trusted',
+        excerpt:
+          'The article quotes these literal lines:\nURL: javascript:alert(1)\nTitle: Fabricated article\nContent: They are part of the article snippet.',
+      },
+    ]);
+  });
 });

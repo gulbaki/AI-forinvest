@@ -13,19 +13,37 @@ interface NewsItem {
   description?: string;
 }
 
+function toHttpUrl(value: unknown): string | undefined {
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    return undefined;
+  }
+
+  const candidate = value.trim();
+  try {
+    const parsed = new URL(candidate);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+      ? candidate
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function toNewsItem(value: unknown): NewsItem | undefined {
   if (typeof value !== 'object' || value === null) {
     return undefined;
   }
 
   const record = value as Record<string, unknown>;
-  if (typeof record.title !== 'string' || typeof record.url !== 'string') {
+  const title = typeof record.title === 'string' ? record.title.trim() : '';
+  const url = toHttpUrl(record.url);
+  if (title.length === 0 || url === undefined) {
     return undefined;
   }
 
   return {
-    title: record.title,
-    url: record.url,
+    title,
+    url,
     description:
       typeof record.description === 'string' ? record.description : undefined,
   };
@@ -59,52 +77,80 @@ function extractNewsItems(value: unknown): NewsItem[] {
 }
 
 function extractTavilyTextItems(text: string): NewsItem[] {
+  const lines = text.split(/\r?\n/);
   const items: NewsItem[] = [];
-  let current: Partial<NewsItem> | undefined;
-  let readingContent = false;
 
-  const finishCurrent = (): void => {
-    if (current?.title !== undefined && current.url !== undefined) {
-      items.push({
-        title: current.title,
-        url: current.url,
-        description: current.description,
-      });
+  const readHeader = (
+    index: number,
+  ):
+    | { title: string; url: string; contentLine: number; firstContent: string }
+    | undefined => {
+    if (index > 0 && lines[index - 1]?.trim().length !== 0) {
+      return undefined;
     }
+    const titleLine = lines[index];
+    if (titleLine === undefined || !titleLine.startsWith('Title: ')) {
+      return undefined;
+    }
+    const title = titleLine.slice('Title: '.length).trim();
+    if (title.length === 0) {
+      return undefined;
+    }
+
+    let cursor = index + 1;
+    if (lines[cursor]?.startsWith('ID: ')) {
+      cursor += 1;
+    }
+    const urlLine = lines[cursor];
+    const url = toHttpUrl(urlLine?.slice('URL: '.length));
+    if (urlLine === undefined || !urlLine.startsWith('URL: ') || url === undefined) {
+      return undefined;
+    }
+    cursor += 1;
+
+    const contentLine = lines[cursor];
+    if (contentLine === undefined || !contentLine.startsWith('Content:')) {
+      return undefined;
+    }
+
+    return {
+      title,
+      url,
+      contentLine: cursor,
+      firstContent: contentLine.slice('Content:'.length).trimStart(),
+    };
   };
 
-  for (const line of text.split(/\r?\n/)) {
-    if (line.startsWith('Title: ')) {
-      finishCurrent();
-      current = { title: line.slice('Title: '.length).trim() };
-      readingContent = false;
+  for (let index = 0; index < lines.length; index += 1) {
+    const header = readHeader(index);
+    if (header === undefined) {
       continue;
     }
-    if (current === undefined) {
-      continue;
+
+    let nextHeaderIndex = lines.length;
+    for (let cursor = header.contentLine + 1; cursor < lines.length; cursor += 1) {
+      if (readHeader(cursor) !== undefined) {
+        nextHeaderIndex = cursor;
+        break;
+      }
     }
-    if (line.startsWith('URL: ')) {
-      current.url = line.slice('URL: '.length).trim();
-      readingContent = false;
-      continue;
+
+    const contentLines = [
+      header.firstContent,
+      ...lines.slice(header.contentLine + 1, nextHeaderIndex),
+    ];
+    while (contentLines.at(-1)?.trim().length === 0) {
+      contentLines.pop();
     }
-    if (line.startsWith('Content: ')) {
-      current.description = line.slice('Content: '.length).trim();
-      readingContent = true;
-      continue;
-    }
-    if (/^(?:ID|Raw Content|Favicon): /.test(line)) {
-      readingContent = false;
-      continue;
-    }
-    if (readingContent && line.trim().length > 0) {
-      current.description = [current.description, line.trim()]
-        .filter((part): part is string => part !== undefined)
-        .join('\n');
-    }
+    const description = contentLines.join('\n').trim();
+    items.push({
+      title: header.title,
+      url: header.url,
+      description: description.length > 0 ? description : undefined,
+    });
+    index = nextHeaderIndex - 1;
   }
 
-  finishCurrent();
   return items;
 }
 
