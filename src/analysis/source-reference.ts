@@ -10,4 +10,3 @@ export interface SourceReference {
   excerpt?: string;
   observedAt?: string;
 }
-

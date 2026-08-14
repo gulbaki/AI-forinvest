@@ -25,9 +25,6 @@ describe('Health endpoint', () => {
   it('reports that the API is healthy', async () => {
     const server = app.getHttpServer();
 
-    await request(server)
-      .get('/health')
-      .expect(200)
-      .expect({ status: 'ok' });
+    await request(server).get('/health').expect(200).expect({ status: 'ok' });
   });
 });

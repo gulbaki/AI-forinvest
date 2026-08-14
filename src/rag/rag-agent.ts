@@ -19,7 +19,9 @@ export class RagAgent {
         const documentValue = result.metadata.document;
         const pageValue = result.metadata.page;
         const document =
-          typeof documentValue === 'string' ? documentValue : 'Unknown document';
+          typeof documentValue === 'string'
+            ? documentValue
+            : 'Unknown document';
         const page = typeof pageValue === 'number' ? pageValue : undefined;
 
         return {

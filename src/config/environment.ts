@@ -13,19 +13,14 @@ const BooleanEnvironmentValue = z.preprocess((value) => {
 export const EnvironmentSchema = z.object({
   GEMINI_API_KEY: z.string().min(1),
   GEMINI_MODEL: z.string().min(1).default('gemini-2.5-flash'),
-  GEMINI_EMBEDDING_MODEL: z
-    .string()
-    .min(1)
-    .default('gemini-embedding-001'),
+  GEMINI_EMBEDDING_MODEL: z.string().min(1).default('gemini-embedding-001'),
   BRAVE_API_KEY: z.string().min(1),
   CHROMA_URL: z.url().default('http://localhost:8000'),
+  MCP_TIMEOUT_MS: z.coerce.number().int().min(100).max(120_000).default(15_000),
   PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
   LANGSMITH_TRACING: BooleanEnvironmentValue.default(false),
   LANGSMITH_API_KEY: z.string().min(1).optional(),
-  LANGSMITH_PROJECT: z
-    .string()
-    .min(1)
-    .default('financial-intelligence'),
+  LANGSMITH_PROJECT: z.string().min(1).default('financial-intelligence'),
 });
 
 export type Environment = z.infer<typeof EnvironmentSchema>;

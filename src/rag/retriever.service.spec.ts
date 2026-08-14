@@ -12,9 +12,6 @@ describe('RetrieverService', () => {
 
     await retriever.retrieve('What are MSFT risk factors?');
 
-    expect(search).toHaveBeenCalledWith(
-      'What are MSFT risk factors?',
-      4,
-    );
+    expect(search).toHaveBeenCalledWith('What are MSFT risk factors?', 4);
   });
 });

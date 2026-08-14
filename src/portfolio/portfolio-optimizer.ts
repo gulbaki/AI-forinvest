@@ -14,9 +14,24 @@ const AssetSchema = z.object({
   sector: z.string().min(1),
 });
 
+export const MAX_PORTFOLIO_ASSETS = 6;
+const MAX_CANDIDATES = 100_000;
+
+function hasUniqueTickers(items: Array<{ ticker: string }>): boolean {
+  return new Set(items.map((item) => item.ticker)).size === items.length;
+}
+
 export const PortfolioOptimizationInputSchema = z.object({
-  holdings: z.array(HoldingSchema).min(1),
-  assets: z.array(AssetSchema).min(1),
+  holdings: z
+    .array(HoldingSchema)
+    .min(1)
+    .max(MAX_PORTFOLIO_ASSETS)
+    .refine(hasUniqueTickers, 'Holding tickers must be unique'),
+  assets: z
+    .array(AssetSchema)
+    .min(1)
+    .max(MAX_PORTFOLIO_ASSETS)
+    .refine(hasUniqueTickers, 'Asset tickers must be unique'),
   constraints: z.object({
     maxRisk: z.enum(['low', 'medium', 'high']),
     minDividendYield: z.number().nonnegative(),
@@ -63,26 +78,31 @@ function round(value: number): number {
   return Number(value.toFixed(4));
 }
 
-function enumerateWeights(assetCount: number, stepPercent: number): number[][] {
+function* enumerateWeights(
+  assetCount: number,
+  stepPercent: number,
+): Generator<number[]> {
   const totalUnits = 100 / stepPercent;
-  const results: number[][] = [];
 
-  const visit = (index: number, remaining: number, weights: number[]): void => {
+  function* visit(
+    index: number,
+    remaining: number,
+    weights: number[],
+  ): Generator<number[]> {
     if (index === assetCount - 1) {
-      results.push([...weights, remaining * stepPercent]);
+      yield [...weights, remaining * stepPercent];
       return;
     }
 
     for (let units = 0; units <= remaining; units += 1) {
-      visit(index + 1, remaining - units, [
+      yield* visit(index + 1, remaining - units, [
         ...weights,
         units * stepPercent,
       ]);
     }
-  };
+  }
 
-  visit(0, totalUnits, []);
-  return results;
+  yield* visit(0, totalUnits, []);
 }
 
 function currentWeights(
@@ -110,9 +130,14 @@ function evaluateCandidate(
   weightValues: number[],
 ): { candidate: PortfolioCandidate; violations: ConstraintViolation[] } {
   const weights = Object.fromEntries(
-    input.assets.map((asset, index) => [asset.ticker, weightValues[index] ?? 0]),
+    input.assets.map((asset, index) => [
+      asset.ticker,
+      weightValues[index] ?? 0,
+    ]),
   );
-  const weighted = (select: (asset: PortfolioOptimizationInput['assets'][number]) => number) =>
+  const weighted = (
+    select: (asset: PortfolioOptimizationInput['assets'][number]) => number,
+  ) =>
     input.assets.reduce(
       (sum, asset, index) =>
         sum + select(asset) * ((weightValues[index] ?? 0) / 100),
@@ -194,37 +219,57 @@ function violationScore(
 export class PortfolioOptimizer {
   optimize(rawInput: PortfolioOptimizationInput): PortfolioOptimizationResult {
     const input = PortfolioOptimizationInputSchema.parse(rawInput);
-    const evaluations = enumerateWeights(input.assets.length, 5).map((weights) =>
-      evaluateCandidate(input, weights),
-    );
-    const feasible = evaluations
-      .filter((evaluation) => evaluation.violations.length === 0)
-      .sort(
-        (left, right) =>
-          right.candidate.expectedReturnPercent -
-            left.candidate.expectedReturnPercent ||
-          left.candidate.weightedBeta - right.candidate.weightedBeta,
-      );
-    const selected =
-      feasible[0] ??
-      evaluations.sort(
-        (left, right) =>
-          violationScore(input, left.violations) -
-            violationScore(input, right.violations) ||
-          right.candidate.expectedReturnPercent -
-            left.candidate.expectedReturnPercent,
-      )[0];
+    let bestFeasible: ReturnType<typeof evaluateCandidate> | undefined;
+    let nearest: ReturnType<typeof evaluateCandidate> | undefined;
+    let nearestScore = Number.POSITIVE_INFINITY;
+    let evaluatedCandidates = 0;
+
+    for (const weights of enumerateWeights(input.assets.length, 5)) {
+      evaluatedCandidates += 1;
+      if (evaluatedCandidates > MAX_CANDIDATES) {
+        throw new Error('Portfolio candidate budget exceeded');
+      }
+
+      const evaluation = evaluateCandidate(input, weights);
+      if (evaluation.violations.length === 0) {
+        if (
+          bestFeasible === undefined ||
+          evaluation.candidate.expectedReturnPercent >
+            bestFeasible.candidate.expectedReturnPercent ||
+          (evaluation.candidate.expectedReturnPercent ===
+            bestFeasible.candidate.expectedReturnPercent &&
+            evaluation.candidate.weightedBeta <
+              bestFeasible.candidate.weightedBeta)
+        ) {
+          bestFeasible = evaluation;
+        }
+      }
+
+      const score = violationScore(input, evaluation.violations);
+      if (
+        score < nearestScore ||
+        (score === nearestScore &&
+          (nearest === undefined ||
+            evaluation.candidate.expectedReturnPercent >
+              nearest.candidate.expectedReturnPercent))
+      ) {
+        nearest = evaluation;
+        nearestScore = score;
+      }
+    }
+
+    const selected = bestFeasible ?? nearest;
 
     if (selected === undefined) {
       throw new Error('No portfolio candidates could be generated');
     }
 
     return {
-      status: feasible.length > 0 ? 'feasible' : 'infeasible',
+      status: bestFeasible === undefined ? 'infeasible' : 'feasible',
       candidate: selected.candidate,
       violations: selected.violations,
       currentWeights: currentWeights(input),
-      evaluatedCandidates: evaluations.length,
+      evaluatedCandidates,
     };
   }
 }

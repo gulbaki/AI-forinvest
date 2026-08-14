@@ -22,6 +22,7 @@ import type {
   SupervisorDecision,
   SupervisorRouter,
 } from './supervisor-router.js';
+import { GroundedAnalysisError } from './grounded-analysis.error.js';
 
 type SpecialistName = 'market' | 'rag' | 'news';
 type AgentName = SpecialistName | 'portfolio';
@@ -108,9 +109,7 @@ const WorkflowState = Annotation.Root({
     reducer: (_current, update) => update,
     default: () => [],
   }),
-  portfolioRecommendation: Annotation<
-    PortfolioOptimizationResult | undefined
-  >({
+  portfolioRecommendation: Annotation<PortfolioOptimizationResult | undefined>({
     reducer: (_current, update) => update,
     default: () => undefined,
   }),
@@ -224,6 +223,12 @@ export class FinancialAnalysisWorkflow {
         }
       })
       .addNode('synthesis', async (state) => {
+        if (sourcesFrom(state.agentResults).length === 0) {
+          throw new GroundedAnalysisError(
+            'No specialist produced citable evidence.',
+          );
+        }
+
         try {
           const result = await dependencies.synthesisAgent.run({
             query: state.query,
@@ -235,11 +240,12 @@ export class FinancialAnalysisWorkflow {
             warnings: result.warnings,
           };
         } catch (error) {
-          return {
-            answer: 'Analysis could not be synthesized from the available evidence.',
-            failedAgents: ['synthesis'],
-            warnings: [`synthesis agent failed: ${errorMessage(error)}`],
-          };
+          throw error instanceof GroundedAnalysisError
+            ? error
+            : new GroundedAnalysisError(
+                `Synthesis could not produce a grounded answer: ${errorMessage(error)}`,
+                { cause: error },
+              );
         }
       })
       .addEdge(START, 'supervisor')
@@ -259,7 +265,9 @@ export class FinancialAnalysisWorkflow {
       });
   }
 
-  async analyze(input: FinancialAnalysisInput): Promise<FinancialAnalysisOutput> {
+  async analyze(
+    input: FinancialAnalysisInput,
+  ): Promise<FinancialAnalysisOutput> {
     const state = await this.invokeGraph(input);
 
     return {

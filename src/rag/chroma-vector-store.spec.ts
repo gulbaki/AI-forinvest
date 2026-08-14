@@ -19,7 +19,11 @@ describe('ChromaVectorStore', () => {
       embedDocuments: jest.fn().mockResolvedValue([[0.1, 0.2]]),
       embedQuery: jest.fn().mockResolvedValue([0.3, 0.4]),
     };
-    const store = new ChromaVectorStore(client, embeddings, 'financial-reports');
+    const store = new ChromaVectorStore(
+      client,
+      embeddings,
+      'financial-reports',
+    );
 
     await store.addDocuments([
       {

@@ -12,4 +12,3 @@ export interface StructuredLlmPort {
     request: StructuredLlmRequest<T>,
   ): Promise<T>;
 }
-

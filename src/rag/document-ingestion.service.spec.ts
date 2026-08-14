@@ -1,9 +1,6 @@
 import { DocumentIngestionService } from './document-ingestion.service.js';
 import type { LocalDocumentLoader } from './local-document-loader.js';
-import type {
-  VectorDocument,
-  VectorStorePort,
-} from './vector-store.port.js';
+import type { VectorDocument, VectorStorePort } from './vector-store.port.js';
 
 describe('DocumentIngestionService', () => {
   it('chunks pages and preserves source metadata', async () => {
@@ -35,12 +32,8 @@ describe('DocumentIngestionService', () => {
     const result = await service.ingest('/reports/AAPL-2023.pdf');
 
     expect(result).toEqual({ document: 'AAPL-2023.pdf', chunks: 2 });
-    expect(stored[0]?.[0]?.id).toMatch(
-      /^AAPL-2023-p7-c0-[a-f0-9]{12}$/,
-    );
-    expect(stored[0]?.[1]?.id).toMatch(
-      /^AAPL-2023-p7-c1-[a-f0-9]{12}$/,
-    );
+    expect(stored[0]?.[0]?.id).toMatch(/^AAPL-2023-p7-c0-[a-f0-9]{12}$/);
+    expect(stored[0]?.[1]?.id).toMatch(/^AAPL-2023-p7-c1-[a-f0-9]{12}$/);
     expect(
       stored[0]?.map((document) => ({
         text: document.text,

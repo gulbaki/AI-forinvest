@@ -14,7 +14,7 @@ This project is a research assistant, not investment advice.
 - Chroma vector storage and retrieval.
 - LangGraph orchestration across Supervisor, Market, RAG, News, Portfolio, and Synthesis agents.
 - Deterministic 5% portfolio allocation search.
-- Partial responses when a specialist fails.
+- Partial responses when a specialist fails but other citable evidence remains.
 - LangSmith-compatible LangChain/LangGraph tracing.
 - Jest unit, e2e, and five-query RAG evaluation tests.
 - Docker Compose and a Langflow visual companion.
@@ -60,6 +60,8 @@ The challenge portfolio's `minDividendYield: 2.0` constraint is normally infeasi
 - the violated constraints with required, actual, and shortfall values;
 - the nearest candidate from the 5% allocation grid.
 
+Requests are limited to six unique holdings. Candidate allocations are streamed rather than retained in memory and the search has a hard 100,000-candidate budget.
+
 ### Explainability and tracing
 
 The system records structured information that can be inspected safely:
@@ -70,6 +72,8 @@ The system records structured information that can be inspected safely:
 - document/page/URL source references;
 - deterministic portfolio calculations;
 - warnings, failures, status, and duration.
+
+Gemini returns structured atomic claims with one or more source IDs per claim; the application renders the cited answer deterministically. Unsupported IDs and analyses with no citable specialist evidence are rejected instead of being presented as grounded output.
 
 Private chain-of-thought is neither returned nor logged. It is not a reliable audit artifact and may contain sensitive prompt context. The structured decisions and evidence above are the supported explanation surface.
 
@@ -133,7 +137,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-The app image includes Node.js, Python, pinned `uv`, and the official Brave Search MCP package. Chroma data is stored in the `chroma_data` volume. Local documents are mounted read-only at `/app/data/documents`.
+The app image includes Node.js, Python, pinned `uv`, and Brave Search MCP `2.1.0`. Yahoo Finance MCP is fetched from a pinned commit rather than a moving branch. Chroma data is stored in the `chroma_data` volume. Local documents are mounted read-only at `/app/data/documents`.
 
 To ingest from the running app image:
 
@@ -195,7 +199,7 @@ Every retrieved result retains:
 - excerpt;
 - similarity score.
 
-The table-driven Jest evaluation runs all five challenge queries and asserts that an expected report appears in the retrieval result set. It requires no network credentials.
+The table-driven Jest evaluation sends all five challenge queries through the production document loader, ingestion service, Chroma adapter, and retriever. It uses deterministic test embeddings and an in-memory Chroma-compatible collection, then asserts that an expected report appears in the result set. It requires no network credentials.
 
 ## Langflow visual workflow
 
@@ -244,19 +248,23 @@ docs/langflow/     Importable visual companion
 
 ## Environment variables
 
-| Variable | Required | Purpose |
-| --- | --- | --- |
-| `GEMINI_API_KEY` | For analysis/ingestion | Gemini generation and embeddings |
-| `GEMINI_MODEL` | No | Structured synthesis model |
-| `GEMINI_EMBEDDING_MODEL` | No | Document/query embedding model |
-| `BRAVE_API_KEY` | For news analysis | Brave Search MCP |
-| `CHROMA_URL` | No | Chroma server URL |
-| `PORT` | No | NestJS port, default `3000` |
-| `LANGSMITH_TRACING` | No | Enable LangSmith traces |
-| `LANGSMITH_API_KEY` | When tracing | LangSmith credential |
-| `LANGSMITH_PROJECT` | No | Trace project name |
+| Variable                 | Required               | Purpose                                    |
+| ------------------------ | ---------------------- | ------------------------------------------ |
+| `GEMINI_API_KEY`         | For analysis/ingestion | Gemini generation and embeddings           |
+| `GEMINI_MODEL`           | No                     | Structured synthesis model                 |
+| `GEMINI_EMBEDDING_MODEL` | No                     | Document/query embedding model             |
+| `BRAVE_API_KEY`          | For news analysis      | Brave Search MCP                           |
+| `CHROMA_URL`             | No                     | Chroma server URL                          |
+| `PORT`                   | No                     | NestJS port, default `3000`                |
+| `MCP_TIMEOUT_MS`         | No                     | MCP connect/tool deadline, default `15000` |
+| `LANGSMITH_TRACING`      | No                     | Enable LangSmith traces                    |
+| `LANGSMITH_API_KEY`      | When tracing           | LangSmith credential                       |
+| `LANGSMITH_PROJECT`      | No                     | Trace project name                         |
 
 ## External integrations
+
+Runtime MCP packages are revision-pinned in `src/mcp/mcp-server-config.ts` for reproducible demos. The first Yahoo MCP launch still requires network access so `uvx` can populate its cache.
+MCP connections and tool calls use a configurable deadline, one bounded transient retry, shared in-flight sessions, and best-effort bounded cleanup. Yahoo responses are validated so the upstream server's plain-text error messages cannot be cited as market data.
 
 - [Yahoo Finance MCP](https://github.com/Alex2Yang97/yahoo-finance-mcp)
 - [Brave Search MCP](https://github.com/brave/brave-search-mcp-server)

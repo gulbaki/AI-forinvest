@@ -2,7 +2,10 @@ import type { OnModuleDestroy } from '@nestjs/common';
 
 import { createGeminiStructuredLlm } from '../ai/gemini-structured-llm.factory.js';
 import { EnvironmentSchema } from '../config/environment.js';
-import { ManagedMcpToolClient } from '../mcp/managed-mcp-tool-client.js';
+import {
+  isTransientMcpError,
+  ManagedMcpToolClient,
+} from '../mcp/managed-mcp-tool-client.js';
 import { createMcpServerConfigs } from '../mcp/mcp-server-config.js';
 import { StdioMcpSessionFactory } from '../mcp/stdio-mcp-session-factory.js';
 import { MarketAgent } from '../market/market-agent.js';
@@ -37,7 +40,11 @@ export class RuntimeWorkflowProvider
     const mcpFactory = new StdioMcpSessionFactory(
       createMcpServerConfigs({ braveApiKey: environment.BRAVE_API_KEY }),
     );
-    this.mcpClient = new ManagedMcpToolClient(mcpFactory, () => true);
+    this.mcpClient = new ManagedMcpToolClient(
+      mcpFactory,
+      isTransientMcpError,
+      environment.MCP_TIMEOUT_MS,
+    );
     const llm = createGeminiStructuredLlm(environment);
 
     this.workflow = new FinancialAnalysisWorkflow({

@@ -7,10 +7,7 @@ import {
 } from '@nestjs/swagger';
 
 import { AnalyzeRequestDto } from './analysis.dto.js';
-import {
-  AnalysisService,
-  type AnalyzeResponse,
-} from './analysis.service.js';
+import { AnalysisService, type AnalyzeResponse } from './analysis.service.js';
 
 @ApiTags('analysis')
 @Controller('api/v1')

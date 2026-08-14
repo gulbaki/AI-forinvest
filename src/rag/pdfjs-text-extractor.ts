@@ -40,8 +40,7 @@ function isTextItem(item: unknown): item is { str: string } {
 
 export class PdfJsTextExtractor {
   constructor(
-    private readonly createDocument: PdfDocumentFactory =
-      defaultPdfDocumentFactory,
+    private readonly createDocument: PdfDocumentFactory = defaultPdfDocumentFactory,
   ) {}
 
   async extractPages(path: string): Promise<string[]> {

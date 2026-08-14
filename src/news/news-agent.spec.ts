@@ -8,13 +8,17 @@ describe('NewsAgent', () => {
         {
           type: 'text',
           text: JSON.stringify({
-            results: [
-              {
-                title: 'Apple launches new product',
-                url: 'https://example.com/apple-news',
-                description: 'The launch may affect future revenue.',
-              },
-            ],
+            title: 'Apple launches new product',
+            url: 'https://example.com/apple-news',
+            description: 'The launch may affect future revenue.',
+          }),
+        },
+        {
+          type: 'text',
+          text: JSON.stringify({
+            title: 'Analysts discuss Apple demand',
+            url: 'https://example.com/apple-demand',
+            description: 'Demand expectations changed.',
           }),
         },
       ],
@@ -43,6 +47,13 @@ describe('NewsAgent', () => {
         title: 'Apple launches new product',
         url: 'https://example.com/apple-news',
         excerpt: 'The launch may affect future revenue.',
+      },
+      {
+        id: 'news-2',
+        kind: 'news',
+        title: 'Analysts discuss Apple demand',
+        url: 'https://example.com/apple-demand',
+        excerpt: 'Demand expectations changed.',
       },
     ]);
   });

@@ -6,6 +6,7 @@ import {
   Inject,
   Injectable,
   Logger,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 
 import type {
@@ -13,6 +14,7 @@ import type {
   FinancialAnalysisOutput,
   FinancialAnalysisWorkflow,
 } from '../orchestration/financial-analysis.workflow.js';
+import { GroundedAnalysisError } from '../orchestration/grounded-analysis.error.js';
 import type {
   PortfolioConstraints,
   PortfolioHolding,
@@ -59,7 +61,8 @@ export class AnalysisService {
 
   async analyze(request: AnalyzeRequest): Promise<AnalyzeResponse> {
     if (
-      (request.portfolio === undefined) !== (request.constraints === undefined)
+      (request.portfolio === undefined) !==
+      (request.constraints === undefined)
     ) {
       throw new BadRequestException(
         'portfolio and constraints must be provided together',
@@ -100,6 +103,11 @@ export class AnalysisService {
         durationMs: Number((performance.now() - startedAt).toFixed(2)),
         errorType: error instanceof Error ? error.name : typeof error,
       });
+      if (error instanceof GroundedAnalysisError) {
+        throw new ServiceUnavailableException(
+          'No grounded answer could be produced from the available evidence.',
+        );
+      }
       throw error;
     }
   }

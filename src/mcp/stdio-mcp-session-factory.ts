@@ -21,7 +21,6 @@ export type McpServerConfigs = Record<
   McpServerConfig
 >;
 
-
 class SdkMcpSession implements McpSession {
   constructor(private readonly client: Client) {}
 

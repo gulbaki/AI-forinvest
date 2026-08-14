@@ -8,4 +8,3 @@ export interface McpToolPort {
   callTool(request: McpToolRequest): Promise<unknown>;
   close(): Promise<void>;
 }
-

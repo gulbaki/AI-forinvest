@@ -56,4 +56,3 @@ NestJS API
 ## Quality Gate
 
 Before completing work, run the repository's full test, lint, type-check, build, and Docker smoke-test commands. Report the actual output; never infer success from an earlier or partial command.
-

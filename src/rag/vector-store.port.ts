@@ -12,4 +12,3 @@ export interface VectorStorePort {
   addDocuments(documents: VectorDocument[]): Promise<void>;
   search(query: string, limit: number): Promise<VectorSearchResult[]>;
 }
-

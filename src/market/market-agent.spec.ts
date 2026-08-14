@@ -68,4 +68,60 @@ describe('MarketAgent', () => {
       },
     ]);
   });
+
+  it('rejects Yahoo failures returned as successful plain text', async () => {
+    const callTool = jest
+      .fn()
+      .mockResolvedValueOnce({
+        content: [
+          {
+            type: 'text',
+            text: 'Error: getting historical stock prices for INVALID',
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        content: [
+          {
+            type: 'text',
+            text: 'Error: getting stock information for INVALID',
+          },
+        ],
+      });
+    const agent = new MarketAgent({ callTool, close: jest.fn() });
+
+    await expect(
+      agent.run({ tickers: ['INVALID'], period: '1y' }),
+    ).rejects.toThrow(
+      'Yahoo Finance returned invalid historical prices for INVALID',
+    );
+  });
+
+  it('rejects a plain-text Yahoo stock information failure', async () => {
+    const callTool = jest
+      .fn()
+      .mockResolvedValueOnce({
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify([{ Date: '2026-01-01', Close: 125 }]),
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        content: [
+          {
+            type: 'text',
+            text: 'Error: getting stock information for INVALID',
+          },
+        ],
+      });
+    const agent = new MarketAgent({ callTool, close: jest.fn() });
+
+    await expect(
+      agent.run({ tickers: ['INVALID'], period: '1y' }),
+    ).rejects.toThrow(
+      'Yahoo Finance returned invalid stock information for INVALID',
+    );
+  });
 });

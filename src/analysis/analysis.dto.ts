@@ -1,6 +1,8 @@
 import { Type } from 'class-transformer';
 import {
   ArrayMinSize,
+  ArrayMaxSize,
+  ArrayUnique,
   IsArray,
   IsEnum,
   IsNumber,
@@ -14,6 +16,8 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+
+import { MAX_PORTFOLIO_ASSETS } from '../portfolio/portfolio-optimizer.js';
 
 export class PortfolioHoldingDto {
   @ApiProperty({ example: 'AAPL' })
@@ -55,6 +59,8 @@ export class AnalyzeRequestDto {
   @IsOptional()
   @IsArray()
   @ArrayMinSize(1)
+  @ArrayMaxSize(MAX_PORTFOLIO_ASSETS)
+  @ArrayUnique((holding: PortfolioHoldingDto) => holding.ticker)
   @ValidateNested({ each: true })
   @Type(() => PortfolioHoldingDto)
   portfolio?: PortfolioHoldingDto[];

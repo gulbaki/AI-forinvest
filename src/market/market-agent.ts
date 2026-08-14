@@ -18,12 +18,20 @@ interface MarketSummary {
   beta?: number;
 }
 
-function getNumber(record: Record<string, unknown>, key: string): number | undefined {
+function getNumber(
+  record: Record<string, unknown>,
+  key: string,
+): number | undefined {
   const value = record[key];
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+  return typeof value === 'number' && Number.isFinite(value)
+    ? value
+    : undefined;
 }
 
-function getString(record: Record<string, unknown>, key: string): string | undefined {
+function getString(
+  record: Record<string, unknown>,
+  key: string,
+): string | undefined {
   const value = record[key];
   return typeof value === 'string' ? value : undefined;
 }
@@ -34,6 +42,11 @@ function summarizeTicker(
   infoResponse: unknown,
 ): MarketSummary {
   const history = extractMcpJson(historyResponse);
+  if (!Array.isArray(history)) {
+    throw new Error(
+      `Yahoo Finance returned invalid historical prices for ${ticker}`,
+    );
+  }
   const rows = Array.isArray(history)
     ? history.filter(
         (row): row is Record<string, unknown> =>
@@ -45,11 +58,23 @@ function summarizeTicker(
     .filter((close): close is number => close !== undefined);
   const startClose = closes[0];
   const endClose = closes.at(-1);
+  if (closes.length === 0) {
+    throw new Error(
+      `Yahoo Finance returned invalid historical prices for ${ticker}`,
+    );
+  }
   const info = extractMcpJson(infoResponse);
-  const infoRecord =
-    typeof info === 'object' && info !== null
-      ? (info as Record<string, unknown>)
-      : {};
+  if (typeof info !== 'object' || info === null || Array.isArray(info)) {
+    throw new Error(
+      `Yahoo Finance returned invalid stock information for ${ticker}`,
+    );
+  }
+  const infoRecord = info as Record<string, unknown>;
+  if (getNumber(infoRecord, 'currentPrice') === undefined) {
+    throw new Error(
+      `Yahoo Finance returned incomplete stock information for ${ticker}`,
+    );
+  }
   const totalReturnPercent =
     startClose === undefined || endClose === undefined || startClose === 0
       ? undefined

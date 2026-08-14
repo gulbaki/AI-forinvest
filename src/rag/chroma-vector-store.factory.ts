@@ -1,8 +1,4 @@
-import {
-  ChromaClient,
-  type Collection,
-  type Metadata,
-} from 'chromadb';
+import { ChromaClient, type Collection, type Metadata } from 'chromadb';
 
 import {
   ChromaVectorStore,
@@ -53,9 +49,7 @@ function adaptCollection(collection: Collection): ChromaCollection {
         ids: result.ids,
         documents: result.documents,
         distances: result.distances,
-        metadatas: result.metadatas.map((row) =>
-          row.map(toVectorMetadata),
-        ),
+        metadatas: result.metadatas.map((row) => row.map(toVectorMetadata)),
       };
     },
   };

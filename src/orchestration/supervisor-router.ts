@@ -21,9 +21,7 @@ export class SupervisorRouter {
       );
     const runNews = /latest|news|current|today|recent/.test(normalized);
     const period: MarketPeriod =
-      /(?:last\s+)?5\s*-?years?|five\s*-?years?/.test(normalized)
-        ? '5y'
-        : '1y';
+      /(?:last\s+)?5\s*-?years?|five\s*-?years?/.test(normalized) ? '5y' : '1y';
     const rationale: string[] = [];
 
     if (runMarket) {

@@ -9,8 +9,8 @@ describe('chunkText', () => {
   });
 
   it('rejects overlap that is not smaller than the chunk size', () => {
-    expect(() =>
-      chunkText('text', { chunkSize: 4, overlap: 4 }),
-    ).toThrow('overlap must be smaller than chunkSize');
+    expect(() => chunkText('text', { chunkSize: 4, overlap: 4 })).toThrow(
+      'overlap must be smaller than chunkSize',
+    );
   });
 });

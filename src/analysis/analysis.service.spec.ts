@@ -1,7 +1,11 @@
-import { BadRequestException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 
-import { AnalysisService } from './analysis.service.js';
 import type { FinancialAnalysisOutput } from '../orchestration/financial-analysis.workflow.js';
+import { GroundedAnalysisError } from '../orchestration/grounded-analysis.error.js';
+import { AnalysisService } from './analysis.service.js';
 
 describe('AnalysisService', () => {
   it('maps the challenge request to the workflow and derives tickers', async () => {
@@ -67,5 +71,19 @@ describe('AnalysisService', () => {
         portfolio: [{ ticker: 'AAPL', shares: 100 }],
       }),
     ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('maps an ungrounded workflow result to a service unavailable response', async () => {
+    const service = new AnalysisService({
+      get: jest.fn().mockReturnValue({
+        analyze: jest
+          .fn()
+          .mockRejectedValue(new GroundedAnalysisError('No evidence')),
+      }),
+    });
+
+    await expect(
+      service.analyze({ query: 'What happened?' }),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 });

@@ -2,6 +2,7 @@ import type { AgentResult } from '../analysis/agent-result.js';
 import { PortfolioAgent } from '../portfolio/portfolio-agent.js';
 import { PortfolioOptimizer } from '../portfolio/portfolio-optimizer.js';
 import { FinancialAnalysisWorkflow } from './financial-analysis.workflow.js';
+import { GroundedAnalysisError } from './grounded-analysis.error.js';
 import { SupervisorRouter } from './supervisor-router.js';
 
 const emptyResult: AgentResult = { summary: '', sources: [], warnings: [] };
@@ -55,8 +56,18 @@ describe('FinancialAnalysisWorkflow', () => {
   it('returns a partial result when a specialist agent fails', async () => {
     const workflow = new FinancialAnalysisWorkflow({
       router: new SupervisorRouter(),
-      marketAgent: { run: jest.fn().mockRejectedValue(new Error('Yahoo unavailable')) },
-      ragAgent: { run: jest.fn().mockResolvedValue(emptyResult) },
+      marketAgent: {
+        run: jest.fn().mockRejectedValue(new Error('Yahoo unavailable')),
+      },
+      ragAgent: {
+        run: jest.fn().mockResolvedValue({
+          summary: 'document evidence',
+          sources: [
+            { id: 'document-source', kind: 'document', title: 'Report' },
+          ],
+          warnings: [],
+        }),
+      },
       newsAgent: { run: jest.fn().mockResolvedValue(emptyResult) },
       portfolioAgent: { run: jest.fn() },
       synthesisAgent: {
@@ -69,12 +80,29 @@ describe('FinancialAnalysisWorkflow', () => {
     });
 
     const result = await workflow.analyze({
-      query: 'Optimize this portfolio',
+      query: 'Analyze financial performance',
       tickers: ['AAPL'],
     });
 
     expect(result.status).toBe('partial');
     expect(result.warnings).toContain('market agent failed: Yahoo unavailable');
+  });
+
+  it('fails the analysis when no specialist produced citable evidence', async () => {
+    const synthesisRun = jest.fn();
+    const workflow = new FinancialAnalysisWorkflow({
+      router: new SupervisorRouter(),
+      marketAgent: { run: jest.fn().mockResolvedValue(emptyResult) },
+      ragAgent: { run: jest.fn().mockResolvedValue(emptyResult) },
+      newsAgent: { run: jest.fn().mockResolvedValue(emptyResult) },
+      portfolioAgent: { run: jest.fn() },
+      synthesisAgent: { run: synthesisRun },
+    });
+
+    await expect(
+      workflow.analyze({ query: 'What happened?', tickers: [] }),
+    ).rejects.toBeInstanceOf(GroundedAnalysisError);
+    expect(synthesisRun).not.toHaveBeenCalled();
   });
 
   it('runs the deterministic Portfolio Agent inside the graph', async () => {
@@ -94,7 +122,9 @@ describe('FinancialAnalysisWorkflow', () => {
           },
         ],
       }),
-      sources: [],
+      sources: [
+        { id: 'market-source', kind: 'market', title: 'Yahoo Finance MSFT' },
+      ],
       warnings: [],
     };
     const workflow = new FinancialAnalysisWorkflow({

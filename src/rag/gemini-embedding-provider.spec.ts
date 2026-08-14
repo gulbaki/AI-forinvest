@@ -16,7 +16,9 @@ describe('GeminiEmbeddingProvider', () => {
       'gemini-embedding-001',
     );
 
-    await expect(provider.embedDocuments(['AAPL report', 'MSFT report'])).resolves.toEqual([
+    await expect(
+      provider.embedDocuments(['AAPL report', 'MSFT report']),
+    ).resolves.toEqual([
       [1, 2],
       [3, 4],
     ]);

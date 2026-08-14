@@ -3,10 +3,7 @@ export interface ChunkTextOptions {
   overlap: number;
 }
 
-export function chunkText(
-  text: string,
-  options: ChunkTextOptions,
-): string[] {
+export function chunkText(text: string, options: ChunkTextOptions): string[] {
   if (options.overlap >= options.chunkSize) {
     throw new Error('overlap must be smaller than chunkSize');
   }
