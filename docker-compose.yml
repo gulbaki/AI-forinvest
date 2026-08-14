@@ -1,0 +1,28 @@
+services:
+  app:
+    build:
+      context: .
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      CHROMA_URL: http://chroma:8000
+      PORT: 3000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - chroma
+    volumes:
+      - ./data/documents:/app/data/documents:ro
+    restart: unless-stopped
+
+  chroma:
+    image: chromadb/chroma:latest
+    ports:
+      - "8000:8000"
+    volumes:
+      - chroma_data:/data
+    restart: unless-stopped
+
+volumes:
+  chroma_data:

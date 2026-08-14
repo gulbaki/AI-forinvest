@@ -1,0 +1,159 @@
+{
+  "id": "461b27a0-78e5-4cb5-a069-3527351751dd",
+  "name": "Financial Intelligence - LangGraph Companion",
+  "description": "Visual companion for the production LangGraph workflow. The NestJS API remains the runtime source of truth.",
+  "endpoint_name": null,
+  "is_component": false,
+  "locked": true,
+  "tags": ["finance", "multi-agent", "langgraph", "reference"],
+  "data": {
+    "nodes": [
+      {
+        "id": "note-api",
+        "type": "noteNode",
+        "position": { "x": 0, "y": 220 },
+        "width": 260,
+        "height": 150,
+        "data": {
+          "type": "note",
+          "id": "note-api",
+          "node": {
+            "display_name": "",
+            "documentation": "",
+            "description": "# NestJS API\n\n`POST /api/v1/analyze` validates the query, portfolio, and constraints.",
+            "template": { "backgroundColor": "blue" }
+          }
+        }
+      },
+      {
+        "id": "note-supervisor",
+        "type": "noteNode",
+        "position": { "x": 340, "y": 220 },
+        "width": 280,
+        "height": 170,
+        "data": {
+          "type": "note",
+          "id": "note-supervisor",
+          "node": {
+            "display_name": "",
+            "documentation": "",
+            "description": "# Supervisor\n\nChooses Market, RAG, and News evidence. A five-year query sets `period: 5y`.",
+            "template": { "backgroundColor": "purple" }
+          }
+        }
+      },
+      {
+        "id": "note-market",
+        "type": "noteNode",
+        "position": { "x": 720, "y": 0 },
+        "width": 280,
+        "height": 170,
+        "data": {
+          "type": "note",
+          "id": "note-market",
+          "node": {
+            "display_name": "",
+            "documentation": "",
+            "description": "# Market Agent\n\nYahoo Finance MCP: historical prices and stock info. Produces compact deterministic metrics.",
+            "template": { "backgroundColor": "green" }
+          }
+        }
+      },
+      {
+        "id": "note-rag",
+        "type": "noteNode",
+        "position": { "x": 720, "y": 220 },
+        "width": 280,
+        "height": 170,
+        "data": {
+          "type": "note",
+          "id": "note-rag",
+          "node": {
+            "display_name": "",
+            "documentation": "",
+            "description": "# RAG Agent\n\nGemini embeddings + Chroma retrieval. Preserves document, page, chunk, and excerpt citations.",
+            "template": { "backgroundColor": "green" }
+          }
+        }
+      },
+      {
+        "id": "note-news",
+        "type": "noteNode",
+        "position": { "x": 720, "y": 440 },
+        "width": 280,
+        "height": 170,
+        "data": {
+          "type": "note",
+          "id": "note-news",
+          "node": {
+            "display_name": "",
+            "documentation": "",
+            "description": "# News Agent\n\nBrave Search MCP `brave_news_search`. Keeps title, URL, and excerpt references.",
+            "template": { "backgroundColor": "green" }
+          }
+        }
+      },
+      {
+        "id": "note-portfolio",
+        "type": "noteNode",
+        "position": { "x": 1080, "y": 220 },
+        "width": 300,
+        "height": 190,
+        "data": {
+          "type": "note",
+          "id": "note-portfolio",
+          "node": {
+            "display_name": "",
+            "documentation": "",
+            "description": "# Portfolio Agent\n\nDeterministic 5% grid search. Returns `infeasible`, violations, and the nearest candidate when required.",
+            "template": { "backgroundColor": "orange" }
+          }
+        }
+      },
+      {
+        "id": "note-synthesis",
+        "type": "noteNode",
+        "position": { "x": 1460, "y": 220 },
+        "width": 300,
+        "height": 180,
+        "data": {
+          "type": "note",
+          "id": "note-synthesis",
+          "node": {
+            "display_name": "",
+            "documentation": "",
+            "description": "# Synthesis Agent\n\nGemini combines only supplied evidence, filters unsupported citation IDs, and states uncertainty.",
+            "template": { "backgroundColor": "purple" }
+          }
+        }
+      },
+      {
+        "id": "note-response",
+        "type": "noteNode",
+        "position": { "x": 1840, "y": 220 },
+        "width": 280,
+        "height": 170,
+        "data": {
+          "type": "note",
+          "id": "note-response",
+          "node": {
+            "display_name": "",
+            "documentation": "",
+            "description": "# JSON Response\n\nCompleted/partial status, answer, recommendation, agent results, sources, warnings, and timing.",
+            "template": { "backgroundColor": "blue" }
+          }
+        }
+      }
+    ],
+    "edges": [
+      { "id": "api-supervisor", "source": "note-api", "target": "note-supervisor" },
+      { "id": "supervisor-market", "source": "note-supervisor", "target": "note-market" },
+      { "id": "market-rag", "source": "note-market", "target": "note-rag" },
+      { "id": "rag-news", "source": "note-rag", "target": "note-news" },
+      { "id": "news-portfolio", "source": "note-news", "target": "note-portfolio" },
+      { "id": "portfolio-synthesis", "source": "note-portfolio", "target": "note-synthesis" },
+      { "id": "synthesis-response", "source": "note-synthesis", "target": "note-response" }
+    ],
+    "viewport": { "x": 40, "y": 120, "zoom": 0.65 }
+  }
+}

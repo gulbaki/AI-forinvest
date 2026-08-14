@@ -16,6 +16,7 @@
     "build": "nest build",
     "start": "node dist/main.js",
     "start:dev": "nest start --watch",
+    "ingest": "npm run build --silent && node --env-file-if-exists=.env dist/cli/ingest.js",
     "test": "jest --runInBand",
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage --runInBand",
@@ -25,6 +26,7 @@
     "format": "prettier --write \"{src,test}/**/*.ts\" \"*.{json,md}\""
   },
   "dependencies": {
+    "@brave/brave-search-mcp-server": "^2.1.0",
     "@google/genai": "^2.17.1",
     "@langchain/core": "^1.2.7",
     "@langchain/google": "^0.2.1",
