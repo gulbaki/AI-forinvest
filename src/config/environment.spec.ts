@@ -19,4 +19,15 @@ describe('EnvironmentSchema', () => {
   it('rejects missing credentials', () => {
     expect(() => EnvironmentSchema.parse({})).toThrow();
   });
+
+  it('treats a blank optional LangSmith key from the env template as unset', () => {
+    const environment = EnvironmentSchema.parse({
+      GEMINI_API_KEY: 'gemini-test-key',
+      BRAVE_API_KEY: 'brave-test-key',
+      LANGSMITH_TRACING: 'false',
+      LANGSMITH_API_KEY: '',
+    });
+
+    expect(environment.LANGSMITH_API_KEY).toBeUndefined();
+  });
 });
