@@ -94,7 +94,7 @@ describe('ManagedMcpToolClient', () => {
 
     await expect(
       client.callTool({
-        server: 'brave-search',
+        server: 'tavily-search',
         tool: 'brave_news_search',
         arguments: { query: 'AAPL' },
       }),
@@ -207,7 +207,7 @@ describe('ManagedMcpToolClient', () => {
 
     await expect(
       client.callTool({
-        server: 'brave-search',
+        server: 'tavily-search',
         tool: 'brave_news_search',
         arguments: { query: 'AAPL' },
       }),

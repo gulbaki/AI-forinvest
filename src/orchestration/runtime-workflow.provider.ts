@@ -38,7 +38,7 @@ export class RuntimeWorkflowProvider
     const embeddings = createGeminiEmbeddingProvider(environment);
     const vectorStore = createChromaVectorStore(environment, embeddings);
     const mcpFactory = new StdioMcpSessionFactory(
-      createMcpServerConfigs({ braveApiKey: environment.BRAVE_API_KEY }),
+      createMcpServerConfigs({ tavilyApiKey: environment.TAVILY_API_KEY }),
     );
     this.mcpClient = new ManagedMcpToolClient(
       mcpFactory,

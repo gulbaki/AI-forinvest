@@ -2,24 +2,20 @@ import { NewsAgent } from './news-agent.js';
 import type { McpToolPort } from '../mcp/mcp-tool.port.js';
 
 describe('NewsAgent', () => {
-  it('uses Brave news search and preserves URL citations', async () => {
+  it('uses Tavily search and preserves URL citations from its text response', async () => {
     const callTool = jest.fn().mockResolvedValue({
       content: [
         {
           type: 'text',
-          text: JSON.stringify({
-            title: 'Apple launches new product',
-            url: 'https://example.com/apple-news',
-            description: 'The launch may affect future revenue.',
-          }),
-        },
-        {
-          type: 'text',
-          text: JSON.stringify({
-            title: 'Analysts discuss Apple demand',
-            url: 'https://example.com/apple-demand',
-            description: 'Demand expectations changed.',
-          }),
+          text: `Detailed Results:
+
+Title: Apple launches new product
+URL: https://example.com/apple-news
+Content: The launch may affect future revenue.
+
+Title: Analysts discuss Apple demand
+URL: https://example.com/apple-demand
+Content: Demand expectations changed.`,
         },
       ],
     });
@@ -32,12 +28,15 @@ describe('NewsAgent', () => {
     });
 
     expect(callTool).toHaveBeenCalledWith({
-      server: 'brave-search',
-      tool: 'brave_news_search',
+      server: 'tavily-search',
+      tool: 'tavily_search',
       arguments: {
         query: 'AAPL What is the latest news?',
-        count: 10,
-        freshness: 'pw',
+        search_depth: 'basic',
+        topic: 'general',
+        time_range: 'week',
+        max_results: 10,
+        include_raw_content: false,
       },
     });
     expect(result.sources).toEqual([
@@ -55,6 +54,25 @@ describe('NewsAgent', () => {
         url: 'https://example.com/apple-demand',
         excerpt: 'Demand expectations changed.',
       },
+    ]);
+  });
+
+  it('warns when Tavily returns no citable result URLs', async () => {
+    const agent = new NewsAgent({
+      callTool: jest.fn().mockResolvedValue({
+        content: [{ type: 'text', text: 'Detailed Results:' }],
+      }),
+      close: jest.fn(),
+    });
+
+    const result = await agent.run({
+      query: 'What is the latest news?',
+      tickers: ['AAPL'],
+    });
+
+    expect(result.sources).toEqual([]);
+    expect(result.warnings).toEqual([
+      'News response did not contain citable URLs.',
     ]);
   });
 });

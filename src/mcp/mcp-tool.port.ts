@@ -1,5 +1,5 @@
 export interface McpToolRequest {
-  server: 'yahoo-finance' | 'brave-search';
+  server: 'yahoo-finance' | 'tavily-search';
   tool: string;
   arguments: Record<string, unknown>;
 }

@@ -58,18 +58,83 @@ function extractNewsItems(value: unknown): NewsItem[] {
     .filter((item): item is NewsItem => item !== undefined);
 }
 
+function extractTavilyTextItems(text: string): NewsItem[] {
+  const items: NewsItem[] = [];
+  let current: Partial<NewsItem> | undefined;
+  let readingContent = false;
+
+  const finishCurrent = (): void => {
+    if (current?.title !== undefined && current.url !== undefined) {
+      items.push({
+        title: current.title,
+        url: current.url,
+        description: current.description,
+      });
+    }
+  };
+
+  for (const line of text.split(/\r?\n/)) {
+    if (line.startsWith('Title: ')) {
+      finishCurrent();
+      current = { title: line.slice('Title: '.length).trim() };
+      readingContent = false;
+      continue;
+    }
+    if (current === undefined) {
+      continue;
+    }
+    if (line.startsWith('URL: ')) {
+      current.url = line.slice('URL: '.length).trim();
+      readingContent = false;
+      continue;
+    }
+    if (line.startsWith('Content: ')) {
+      current.description = line.slice('Content: '.length).trim();
+      readingContent = true;
+      continue;
+    }
+    if (/^(?:ID|Raw Content|Favicon): /.test(line)) {
+      readingContent = false;
+      continue;
+    }
+    if (readingContent && line.trim().length > 0) {
+      current.description = [current.description, line.trim()]
+        .filter((part): part is string => part !== undefined)
+        .join('\n');
+    }
+  }
+
+  finishCurrent();
+  return items;
+}
+
+function uniqueNewsItems(items: NewsItem[]): NewsItem[] {
+  return [...new Map(items.map((item) => [item.url, item])).values()];
+}
+
 export class NewsAgent {
   constructor(private readonly mcp: McpToolPort) {}
 
   async run(input: NewsAgentInput): Promise<AgentResult> {
     const searchQuery = [...input.tickers, input.query].join(' ').trim();
     const response = await this.mcp.callTool({
-      server: 'brave-search',
-      tool: 'brave_news_search',
-      arguments: { query: searchQuery, count: 10, freshness: 'pw' },
+      server: 'tavily-search',
+      tool: 'tavily_search',
+      arguments: {
+        query: searchQuery,
+        search_depth: 'basic',
+        topic: 'general',
+        time_range: 'week',
+        max_results: 10,
+        include_raw_content: false,
+      },
     });
-    const items = extractNewsItems(response);
-    const fallbackText = extractMcpTexts(response).join('\n');
+    const responseTexts = extractMcpTexts(response);
+    const items = uniqueNewsItems([
+      ...extractNewsItems(response),
+      ...responseTexts.flatMap(extractTavilyTextItems),
+    ]);
+    const fallbackText = responseTexts.join('\n');
 
     return {
       summary:

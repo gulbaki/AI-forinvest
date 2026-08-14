@@ -15,15 +15,15 @@ describe('StdioMcpSessionFactory', () => {
       command: 'uvx',
       args: ['yahoo-finance-mcp'],
     };
-    const braveConfig: McpServerConfig = {
-      command: 'npx',
-      args: ['brave-search-mcp'],
+    const tavilyConfig: McpServerConfig = {
+      command: 'node',
+      args: ['tavily-mcp'],
     };
     const receivedConfigs: McpServerConfig[] = [];
     const factory = new StdioMcpSessionFactory(
       {
         'yahoo-finance': yahooConfig,
-        'brave-search': braveConfig,
+        'tavily-search': tavilyConfig,
       },
       (config) => {
         receivedConfigs.push(config);

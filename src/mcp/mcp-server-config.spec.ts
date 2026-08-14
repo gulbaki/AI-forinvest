@@ -1,8 +1,10 @@
 import { createMcpServerConfigs } from './mcp-server-config.js';
 
 describe('createMcpServerConfigs', () => {
-  it('builds Yahoo and Brave stdio server configurations', () => {
-    const configs = createMcpServerConfigs({ braveApiKey: 'brave-test-key' });
+  it('builds Yahoo and Tavily stdio server configurations', () => {
+    const configs = createMcpServerConfigs({
+      tavilyApiKey: 'tavily-test-key',
+    });
 
     expect(configs['yahoo-finance']).toMatchObject({
       command: 'uvx',
@@ -12,13 +14,14 @@ describe('createMcpServerConfigs', () => {
         'yahoo-finance-mcp',
       ],
     });
-    expect(configs['brave-search'].command).toBe('npx');
-    expect(configs['brave-search'].args).toEqual([
-      '-y',
-      '@brave/brave-search-mcp-server@2.1.0',
-      '--transport',
-      'stdio',
-    ]);
-    expect(configs['brave-search'].env?.BRAVE_API_KEY).toBe('brave-test-key');
+    expect(configs['tavily-search'].command).toBe('node');
+    const tavilyArgs = configs['tavily-search'].args ?? [];
+    expect(tavilyArgs[0]).toMatch(
+      /node_modules\/tavily-mcp\/build\/index\.js$/,
+    );
+    expect(configs['tavily-search'].env?.TAVILY_API_KEY).toBe(
+      'tavily-test-key',
+    );
+    expect(tavilyArgs.join(' ')).not.toContain('tavily-test-key');
   });
 });
