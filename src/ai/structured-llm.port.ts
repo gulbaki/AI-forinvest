@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 
-export interface StructuredLlmRequest<T> {
+export interface StructuredLlmRequest<T extends Record<string, unknown>> {
   runName: string;
   systemPrompt: string;
   userPrompt: string;
@@ -8,6 +8,8 @@ export interface StructuredLlmRequest<T> {
 }
 
 export interface StructuredLlmPort {
-  invoke<T>(request: StructuredLlmRequest<T>): Promise<T>;
+  invoke<T extends Record<string, unknown>>(
+    request: StructuredLlmRequest<T>,
+  ): Promise<T>;
 }
 

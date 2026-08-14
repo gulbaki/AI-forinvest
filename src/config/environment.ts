@@ -1,0 +1,31 @@
+import { z } from 'zod';
+
+const BooleanEnvironmentValue = z.preprocess((value) => {
+  if (value === 'true') {
+    return true;
+  }
+  if (value === 'false') {
+    return false;
+  }
+  return value;
+}, z.boolean());
+
+export const EnvironmentSchema = z.object({
+  GEMINI_API_KEY: z.string().min(1),
+  GEMINI_MODEL: z.string().min(1).default('gemini-2.5-flash'),
+  GEMINI_EMBEDDING_MODEL: z
+    .string()
+    .min(1)
+    .default('gemini-embedding-001'),
+  BRAVE_API_KEY: z.string().min(1),
+  CHROMA_URL: z.url().default('http://localhost:8000'),
+  PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
+  LANGSMITH_TRACING: BooleanEnvironmentValue.default(false),
+  LANGSMITH_API_KEY: z.string().min(1).optional(),
+  LANGSMITH_PROJECT: z
+    .string()
+    .min(1)
+    .default('financial-intelligence'),
+});
+
+export type Environment = z.infer<typeof EnvironmentSchema>;
