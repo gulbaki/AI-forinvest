@@ -1,50 +1,42 @@
-import { z } from 'zod';
-
-const HoldingSchema = z.object({
-  ticker: z.string().regex(/^[A-Z][A-Z0-9.-]*$/),
-  shares: z.number().positive(),
-});
-
-const AssetSchema = z.object({
-  ticker: z.string().regex(/^[A-Z][A-Z0-9.-]*$/),
-  price: z.number().positive(),
-  dividendYieldPercent: z.number().nonnegative(),
-  beta: z.number().nonnegative(),
-  expectedReturnPercent: z.number(),
-  sector: z.string().min(1),
-});
+// Why this is plain TypeScript instead of an LLM prompt: the challenge's own
+// sample portfolio (AAPL/MSFT/GOOGL, min 2% dividend yield) is infeasible
+// against real market data, so a trustworthy answer must be computed — the
+// violated constraint, its exact shortfall, and the nearest achievable
+// allocation. The search space is tiny (≤6 assets in 5% steps, ~53k
+// combinations), so exhaustive enumeration is the simplest correct optimizer.
 
 export const MAX_PORTFOLIO_ASSETS = 6;
-const MAX_CANDIDATES = 100_000;
 
-function hasUniqueTickers(items: Array<{ ticker: string }>): boolean {
-  return new Set(items.map((item) => item.ticker)).size === items.length;
+const STEP_PERCENT = 5;
+const BETA_LIMITS = { low: 0.8, medium: 1.2, high: Infinity } as const;
+
+export interface PortfolioHolding {
+  ticker: string;
+  shares: number;
 }
 
-export const PortfolioOptimizationInputSchema = z.object({
-  holdings: z
-    .array(HoldingSchema)
-    .min(1)
-    .max(MAX_PORTFOLIO_ASSETS)
-    .refine(hasUniqueTickers, 'Holding tickers must be unique'),
-  assets: z
-    .array(AssetSchema)
-    .min(1)
-    .max(MAX_PORTFOLIO_ASSETS)
-    .refine(hasUniqueTickers, 'Asset tickers must be unique'),
-  constraints: z.object({
-    maxRisk: z.enum(['low', 'medium', 'high']),
-    minDividendYield: z.number().nonnegative(),
-    sector: z.string().min(1),
-  }),
-});
+export interface PortfolioAsset {
+  ticker: string;
+  price: number;
+  dividendYieldPercent: number;
+  beta: number;
+  expectedReturnPercent: number;
+  sector: string;
+}
 
-export type PortfolioOptimizationInput = z.infer<
-  typeof PortfolioOptimizationInputSchema
->;
+export interface PortfolioConstraints {
+  maxRisk: keyof typeof BETA_LIMITS;
+  minDividendYield: number;
+  sector: string;
+}
 
-export type PortfolioHolding = PortfolioOptimizationInput['holdings'][number];
-export type PortfolioConstraints = PortfolioOptimizationInput['constraints'];
+// Input size and ticker uniqueness are enforced at the HTTP boundary
+// (AnalyzeRequestDto) and asset completeness by PortfolioAgent.
+export interface PortfolioOptimizationInput {
+  holdings: PortfolioHolding[];
+  assets: PortfolioAsset[];
+  constraints: PortfolioConstraints;
+}
 
 export interface PortfolioCandidate {
   weights: Record<string, number>;
@@ -65,211 +57,158 @@ export interface PortfolioOptimizationResult {
   candidate: PortfolioCandidate;
   violations: ConstraintViolation[];
   currentWeights: Record<string, number>;
-  evaluatedCandidates: number;
 }
 
-const riskBetaThreshold = {
-  low: 0.8,
-  medium: 1.2,
-  high: Number.POSITIVE_INFINITY,
-} as const;
+const round = (value: number): number => Number(value.toFixed(4));
 
-function round(value: number): number {
-  return Number(value.toFixed(4));
-}
-
-function* enumerateWeights(
+function* allocations(
   assetCount: number,
-  stepPercent: number,
+  unitsLeft = 100 / STEP_PERCENT,
+  prefix: number[] = [],
 ): Generator<number[]> {
-  const totalUnits = 100 / stepPercent;
-
-  function* visit(
-    index: number,
-    remaining: number,
-    weights: number[],
-  ): Generator<number[]> {
-    if (index === assetCount - 1) {
-      yield [...weights, remaining * stepPercent];
-      return;
-    }
-
-    for (let units = 0; units <= remaining; units += 1) {
-      yield* visit(index + 1, remaining - units, [
-        ...weights,
-        units * stepPercent,
-      ]);
-    }
+  if (prefix.length === assetCount - 1) {
+    yield [...prefix, unitsLeft * STEP_PERCENT];
+    return;
   }
-
-  yield* visit(0, totalUnits, []);
+  for (let units = 0; units <= unitsLeft; units += 1) {
+    yield* allocations(assetCount, unitsLeft - units, [
+      ...prefix,
+      units * STEP_PERCENT,
+    ]);
+  }
 }
 
-function currentWeights(
-  input: PortfolioOptimizationInput,
-): Record<string, number> {
-  const assetByTicker = new Map(
-    input.assets.map((asset) => [asset.ticker, asset]),
-  );
-  const values = input.holdings.map((holding) => {
-    const asset = assetByTicker.get(holding.ticker);
-    if (asset === undefined) {
-      throw new Error(`Missing market metrics for ${holding.ticker}`);
-    }
-    return { ticker: holding.ticker, value: holding.shares * asset.price };
-  });
-  const total = values.reduce((sum, item) => sum + item.value, 0);
-
-  return Object.fromEntries(
-    values.map((item) => [item.ticker, round((item.value / total) * 100)]),
-  );
-}
-
-function evaluateCandidate(
-  input: PortfolioOptimizationInput,
+function evaluate(
+  { assets, constraints }: PortfolioOptimizationInput,
   weightValues: number[],
 ): { candidate: PortfolioCandidate; violations: ConstraintViolation[] } {
-  const weights = Object.fromEntries(
-    input.assets.map((asset, index) => [
-      asset.ticker,
-      weightValues[index] ?? 0,
-    ]),
-  );
-  const weighted = (
-    select: (asset: PortfolioOptimizationInput['assets'][number]) => number,
-  ) =>
-    input.assets.reduce(
-      (sum, asset, index) =>
-        sum + select(asset) * ((weightValues[index] ?? 0) / 100),
-      0,
+  const weighted = (metric: (asset: PortfolioAsset) => number): number =>
+    round(
+      assets.reduce(
+        (sum, asset, i) => sum + metric(asset) * ((weightValues[i] ?? 0) / 100),
+        0,
+      ),
     );
-  const dividendYieldPercent = round(
-    weighted((asset) => asset.dividendYieldPercent),
-  );
-  const weightedBeta = round(weighted((asset) => asset.beta));
-  const expectedReturnPercent = round(
-    weighted((asset) => asset.expectedReturnPercent),
-  );
-  const violations: ConstraintViolation[] = [];
 
-  if (dividendYieldPercent < input.constraints.minDividendYield) {
+  const candidate: PortfolioCandidate = {
+    weights: Object.fromEntries(
+      assets.map((asset, i) => [asset.ticker, weightValues[i] ?? 0]),
+    ),
+    expectedReturnPercent: weighted((asset) => asset.expectedReturnPercent),
+    dividendYieldPercent: weighted((asset) => asset.dividendYieldPercent),
+    weightedBeta: weighted((asset) => asset.beta),
+  };
+
+  const violations: ConstraintViolation[] = [];
+  if (candidate.dividendYieldPercent < constraints.minDividendYield) {
     violations.push({
       constraint: 'minDividendYield',
-      required: input.constraints.minDividendYield,
-      actual: dividendYieldPercent,
+      required: constraints.minDividendYield,
+      actual: candidate.dividendYieldPercent,
       shortfall: round(
-        input.constraints.minDividendYield - dividendYieldPercent,
+        constraints.minDividendYield - candidate.dividendYieldPercent,
       ),
     });
   }
-
-  const betaThreshold = riskBetaThreshold[input.constraints.maxRisk];
-  if (weightedBeta > betaThreshold) {
+  const betaLimit = BETA_LIMITS[constraints.maxRisk];
+  if (candidate.weightedBeta > betaLimit) {
     violations.push({
       constraint: 'maxRisk',
-      required: betaThreshold,
-      actual: weightedBeta,
-      shortfall: round(weightedBeta - betaThreshold),
+      required: betaLimit,
+      actual: candidate.weightedBeta,
+      shortfall: round(candidate.weightedBeta - betaLimit),
     });
   }
-
-  const mismatchedSectorWeight = round(
-    input.assets.reduce((sum, asset, index) => {
-      const matches =
-        asset.sector.toLowerCase() === input.constraints.sector.toLowerCase();
-      return matches ? sum : sum + (weightValues[index] ?? 0);
-    }, 0),
+  const offSectorWeight = weighted((asset) =>
+    asset.sector.toLowerCase() === constraints.sector.toLowerCase() ? 0 : 100,
   );
-  if (mismatchedSectorWeight > 0) {
+  if (offSectorWeight > 0) {
     violations.push({
       constraint: 'sector',
       required: 0,
-      actual: mismatchedSectorWeight,
-      shortfall: mismatchedSectorWeight,
+      actual: offSectorWeight,
+      shortfall: offSectorWeight,
     });
   }
 
-  return {
-    candidate: {
-      weights,
-      expectedReturnPercent,
-      dividendYieldPercent,
-      weightedBeta,
-    },
-    violations,
-  };
+  return { candidate, violations };
 }
 
+// Normalized so a 1.2-point dividend shortfall and a 20% off-sector weight
+// are comparable when picking the "nearest" infeasible candidate.
 function violationScore(
-  input: PortfolioOptimizationInput,
   violations: ConstraintViolation[],
+  constraints: PortfolioConstraints,
 ): number {
   return violations.reduce((score, violation) => {
-    if (violation.constraint === 'sector') {
-      return score + violation.shortfall / 100;
-    }
-    if (violation.constraint === 'maxRisk') {
-      return score + violation.shortfall / violation.required;
-    }
-    const denominator = Math.max(input.constraints.minDividendYield, 1);
-    return score + violation.shortfall / denominator;
+    const scale =
+      violation.constraint === 'minDividendYield'
+        ? Math.max(constraints.minDividendYield, 1)
+        : violation.constraint === 'maxRisk'
+          ? violation.required
+          : 100;
+    return score + violation.shortfall / scale;
   }, 0);
 }
 
+function currentWeights(input: PortfolioOptimizationInput): Record<string, number> {
+  const priceByTicker = new Map(
+    input.assets.map((asset) => [asset.ticker, asset.price]),
+  );
+  const values = input.holdings.map((holding) => {
+    const price = priceByTicker.get(holding.ticker);
+    if (price === undefined) {
+      throw new Error(`Missing market metrics for ${holding.ticker}`);
+    }
+    return [holding.ticker, holding.shares * price] as const;
+  });
+  const total = values.reduce((sum, [, value]) => sum + value, 0);
+
+  return Object.fromEntries(
+    values.map(([ticker, value]) => [ticker, round((value / total) * 100)]),
+  );
+}
+
 export class PortfolioOptimizer {
-  optimize(rawInput: PortfolioOptimizationInput): PortfolioOptimizationResult {
-    const input = PortfolioOptimizationInputSchema.parse(rawInput);
-    let bestFeasible: ReturnType<typeof evaluateCandidate> | undefined;
-    let nearest: ReturnType<typeof evaluateCandidate> | undefined;
-    let nearestScore = Number.POSITIVE_INFINITY;
-    let evaluatedCandidates = 0;
+  optimize(input: PortfolioOptimizationInput): PortfolioOptimizationResult {
+    type Evaluation = ReturnType<typeof evaluate>;
+    let best: Evaluation | undefined;
+    let nearest: Evaluation | undefined;
+    let nearestScore = Infinity;
 
-    for (const weights of enumerateWeights(input.assets.length, 5)) {
-      evaluatedCandidates += 1;
-      if (evaluatedCandidates > MAX_CANDIDATES) {
-        throw new Error('Portfolio candidate budget exceeded');
-      }
+    for (const weightValues of allocations(input.assets.length)) {
+      const evaluation = evaluate(input, weightValues);
 
-      const evaluation = evaluateCandidate(input, weights);
       if (evaluation.violations.length === 0) {
         if (
-          bestFeasible === undefined ||
+          best === undefined ||
           evaluation.candidate.expectedReturnPercent >
-            bestFeasible.candidate.expectedReturnPercent ||
-          (evaluation.candidate.expectedReturnPercent ===
-            bestFeasible.candidate.expectedReturnPercent &&
-            evaluation.candidate.weightedBeta <
-              bestFeasible.candidate.weightedBeta)
+            best.candidate.expectedReturnPercent
         ) {
-          bestFeasible = evaluation;
+          best = evaluation;
+        }
+      } else {
+        const score = violationScore(evaluation.violations, input.constraints);
+        if (
+          score < nearestScore ||
+          (score === nearestScore &&
+            evaluation.candidate.expectedReturnPercent >
+              (nearest?.candidate.expectedReturnPercent ?? -Infinity))
+        ) {
+          nearest = evaluation;
+          nearestScore = score;
         }
       }
-
-      const score = violationScore(input, evaluation.violations);
-      if (
-        score < nearestScore ||
-        (score === nearestScore &&
-          (nearest === undefined ||
-            evaluation.candidate.expectedReturnPercent >
-              nearest.candidate.expectedReturnPercent))
-      ) {
-        nearest = evaluation;
-        nearestScore = score;
-      }
     }
 
-    const selected = bestFeasible ?? nearest;
-
-    if (selected === undefined) {
-      throw new Error('No portfolio candidates could be generated');
-    }
+    // assets is non-empty, so at least one allocation was evaluated.
+    const selected = (best ?? nearest) as Evaluation;
 
     return {
-      status: bestFeasible === undefined ? 'infeasible' : 'feasible',
+      status: best === undefined ? 'infeasible' : 'feasible',
       candidate: selected.candidate,
       violations: selected.violations,
       currentWeights: currentWeights(input),
-      evaluatedCandidates,
     };
   }
 }

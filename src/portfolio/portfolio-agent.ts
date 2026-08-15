@@ -61,7 +61,7 @@ export class PortfolioAgent {
       return {
         ticker: holding.ticker,
         price,
-        dividendYieldPercent: metrics.dividendYield * 100,
+        dividendYieldPercent: metrics.dividendYield,
         beta: metrics.beta,
         expectedReturnPercent: metrics.totalReturnPercent,
         sector: metrics.sector,
@@ -78,12 +78,20 @@ export class PortfolioAgent {
             'No allocation satisfies every portfolio constraint; returning the nearest candidate.',
           ]
         : [];
+    const summary = JSON.stringify(recommendation);
 
     return {
       recommendation,
       result: {
-        summary: JSON.stringify(recommendation),
-        sources: [],
+        summary,
+        sources: [
+          {
+            id: 'portfolio',
+            kind: 'market',
+            title: 'Deterministic portfolio optimization',
+            excerpt: summary,
+          },
+        ],
         warnings,
       },
     };

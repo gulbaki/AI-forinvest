@@ -1,7 +1,4 @@
-import {
-  PortfolioOptimizationInputSchema,
-  PortfolioOptimizer,
-} from './portfolio-optimizer.js';
+import { PortfolioOptimizer } from './portfolio-optimizer.js';
 
 describe('PortfolioOptimizer', () => {
   const optimizer = new PortfolioOptimizer();
@@ -103,45 +100,7 @@ describe('PortfolioOptimizer', () => {
     ]);
   });
 
-  it('rejects duplicate or excessive asset sets before grid enumeration', () => {
-    const holding = { ticker: 'AAA', shares: 1 };
-    const asset = {
-      ticker: 'AAA',
-      price: 1,
-      dividendYieldPercent: 1,
-      beta: 1,
-      expectedReturnPercent: 1,
-      sector: 'technology',
-    };
-    const constraints = {
-      maxRisk: 'medium' as const,
-      minDividendYield: 0,
-      sector: 'technology',
-    };
-
-    expect(
-      PortfolioOptimizationInputSchema.safeParse({
-        holdings: [holding, holding],
-        assets: [asset, asset],
-        constraints,
-      }).success,
-    ).toBe(false);
-
-    const holdings = Array.from({ length: 7 }, (_, index) => ({
-      ticker: `T${index}`,
-      shares: 1,
-    }));
-    const assets = holdings.map((item) => ({ ...asset, ticker: item.ticker }));
-    expect(
-      PortfolioOptimizationInputSchema.safeParse({
-        holdings,
-        assets,
-        constraints,
-      }).success,
-    ).toBe(false);
-  });
-
-  it('evaluates every valid six-asset allocation within the candidate budget', () => {
+  it('exhausts the six-asset grid and picks the highest-return allocation', () => {
     const holdings = Array.from({ length: 6 }, (_, index) => ({
       ticker: `T${index}`,
       shares: 1,
@@ -166,6 +125,7 @@ describe('PortfolioOptimizer', () => {
     });
 
     expect(result.status).toBe('feasible');
-    expect(result.evaluatedCandidates).toBe(53_130);
+    expect(result.candidate.weights['T5']).toBe(100);
+    expect(result.candidate.expectedReturnPercent).toBe(5);
   });
 });

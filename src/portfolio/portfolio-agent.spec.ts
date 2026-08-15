@@ -3,7 +3,7 @@ import { PortfolioAgent } from './portfolio-agent.js';
 import { PortfolioOptimizer } from './portfolio-optimizer.js';
 
 describe('PortfolioAgent', () => {
-  it('converts Yahoo decimal yields to percentage points', () => {
+  it('uses Yahoo dividend yields as percentage points', () => {
     const marketResult: AgentResult = {
       summary: JSON.stringify({
         period: '1y',
@@ -14,7 +14,7 @@ describe('PortfolioAgent', () => {
             endClose: 500,
             totalReturnPercent: 8,
             currentPrice: 500,
-            dividendYield: 0.008,
+            dividendYield: 0.8,
             sector: 'technology',
             beta: 0.9,
           },
@@ -40,5 +40,12 @@ describe('PortfolioAgent', () => {
     expect(output.result.warnings).toContain(
       'No allocation satisfies every portfolio constraint; returning the nearest candidate.',
     );
+    expect(output.result.sources).toEqual([
+      expect.objectContaining({
+        id: 'portfolio',
+        kind: 'market',
+        title: 'Deterministic portfolio optimization',
+      }),
+    ]);
   });
 });
