@@ -9,153 +9,191 @@
   "data": {
     "nodes": [
       {
-        "id": "note-api",
-        "type": "noteNode",
-        "position": { "x": 0, "y": 220 },
-        "width": 260,
-        "height": 150,
         "data": {
-          "type": "note",
           "id": "note-api",
           "node": {
+            "description": "## NestJS API\n\n`POST /api/v1/analyze` validates the query, portfolio, and constraints.\n\n➡️ Supervisor",
             "display_name": "",
             "documentation": "",
-            "description": "# NestJS API\n\n`POST /api/v1/analyze` validates the query, portfolio, and constraints.",
-            "template": { "backgroundColor": "blue" }
-          }
-        }
+            "template": {}
+          },
+          "type": "note"
+        },
+        "dragging": false,
+        "height": 170,
+        "id": "note-api",
+        "measured": { "height": 170, "width": 300 },
+        "position": { "x": 0, "y": 220 },
+        "positionAbsolute": { "x": 0, "y": 220 },
+        "resizing": false,
+        "selected": false,
+        "style": { "height": 170, "width": 300 },
+        "type": "noteNode",
+        "width": 300
       },
       {
-        "id": "note-supervisor",
-        "type": "noteNode",
-        "position": { "x": 340, "y": 220 },
-        "width": 280,
-        "height": 170,
         "data": {
-          "type": "note",
           "id": "note-supervisor",
           "node": {
+            "description": "## Supervisor\n\nGemini structured routing selects Market, RAG, and News evidence. Selected agents run in parallel.\n\n↗️ Market   ➡️ RAG   ↘️ News",
             "display_name": "",
             "documentation": "",
-            "description": "# Supervisor\n\nGemini structured routing chooses Market, RAG, and News evidence; selected agents run in parallel. A five-year query sets `period: 5y`.",
-            "template": { "backgroundColor": "purple" }
-          }
-        }
+            "template": {}
+          },
+          "type": "note"
+        },
+        "dragging": false,
+        "height": 190,
+        "id": "note-supervisor",
+        "measured": { "height": 190, "width": 320 },
+        "position": { "x": 380, "y": 210 },
+        "positionAbsolute": { "x": 380, "y": 210 },
+        "resizing": false,
+        "selected": false,
+        "style": { "height": 190, "width": 320 },
+        "type": "noteNode",
+        "width": 320
       },
       {
-        "id": "note-market",
-        "type": "noteNode",
-        "position": { "x": 720, "y": 0 },
-        "width": 280,
-        "height": 170,
         "data": {
-          "type": "note",
           "id": "note-market",
           "node": {
+            "description": "## Market Agent\n\nYahoo Finance MCP provides historical prices and stock information. A five-year query uses `period: 5y`.\n\n↘️ Portfolio Agent",
             "display_name": "",
             "documentation": "",
-            "description": "# Market Agent\n\nYahoo Finance MCP: historical prices and stock info. Produces compact deterministic metrics.",
-            "template": { "backgroundColor": "green" }
-          }
-        }
+            "template": {}
+          },
+          "type": "note"
+        },
+        "dragging": false,
+        "height": 190,
+        "id": "note-market",
+        "measured": { "height": 190, "width": 320 },
+        "position": { "x": 780, "y": 0 },
+        "positionAbsolute": { "x": 780, "y": 0 },
+        "resizing": false,
+        "selected": false,
+        "style": { "height": 190, "width": 320 },
+        "type": "noteNode",
+        "width": 320
       },
       {
-        "id": "note-rag",
-        "type": "noteNode",
-        "position": { "x": 720, "y": 220 },
-        "width": 280,
-        "height": 170,
         "data": {
-          "type": "note",
           "id": "note-rag",
           "node": {
+            "description": "## RAG Agent\n\nGemini embeddings + Chroma retrieval. Keeps document, page, chunk, and excerpt citations.\n\n➡️ Portfolio Agent",
             "display_name": "",
             "documentation": "",
-            "description": "# RAG Agent\n\nGemini embeddings + Chroma retrieval. Preserves document, page, chunk, and excerpt citations.",
-            "template": { "backgroundColor": "green" }
-          }
-        }
+            "template": {}
+          },
+          "type": "note"
+        },
+        "dragging": false,
+        "height": 190,
+        "id": "note-rag",
+        "measured": { "height": 190, "width": 320 },
+        "position": { "x": 780, "y": 220 },
+        "positionAbsolute": { "x": 780, "y": 220 },
+        "resizing": false,
+        "selected": false,
+        "style": { "height": 190, "width": 320 },
+        "type": "noteNode",
+        "width": 320
       },
       {
-        "id": "note-news",
-        "type": "noteNode",
-        "position": { "x": 720, "y": 440 },
-        "width": 280,
-        "height": 170,
         "data": {
-          "type": "note",
           "id": "note-news",
           "node": {
+            "description": "## News Agent\n\nTavily Search MCP returns current news with title, URL, and excerpt references.\n\n↗️ Portfolio Agent",
             "display_name": "",
             "documentation": "",
-            "description": "# News Agent\n\nTavily MCP `tavily_search`. Keeps title, URL, and excerpt references.",
-            "template": { "backgroundColor": "green" }
-          }
-        }
+            "template": {}
+          },
+          "type": "note"
+        },
+        "dragging": false,
+        "height": 190,
+        "id": "note-news",
+        "measured": { "height": 190, "width": 320 },
+        "position": { "x": 780, "y": 440 },
+        "positionAbsolute": { "x": 780, "y": 440 },
+        "resizing": false,
+        "selected": false,
+        "style": { "height": 190, "width": 320 },
+        "type": "noteNode",
+        "width": 320
       },
       {
-        "id": "note-portfolio",
-        "type": "noteNode",
-        "position": { "x": 1080, "y": 220 },
-        "width": 300,
-        "height": 190,
         "data": {
-          "type": "note",
           "id": "note-portfolio",
           "node": {
+            "description": "## Portfolio Agent\n\nDeterministic 5% grid search. If constraints are infeasible, returns violations and the nearest candidate.\n\n➡️ Synthesis Agent",
             "display_name": "",
             "documentation": "",
-            "description": "# Portfolio Agent\n\nDeterministic 5% grid search. Returns `infeasible`, violations, and the nearest candidate when required.",
-            "template": { "backgroundColor": "orange" }
-          }
-        }
+            "template": {}
+          },
+          "type": "note"
+        },
+        "dragging": false,
+        "height": 200,
+        "id": "note-portfolio",
+        "measured": { "height": 200, "width": 340 },
+        "position": { "x": 1180, "y": 210 },
+        "positionAbsolute": { "x": 1180, "y": 210 },
+        "resizing": false,
+        "selected": false,
+        "style": { "height": 200, "width": 340 },
+        "type": "noteNode",
+        "width": 340
       },
       {
-        "id": "note-synthesis",
-        "type": "noteNode",
-        "position": { "x": 1460, "y": 220 },
-        "width": 300,
-        "height": 180,
         "data": {
-          "type": "note",
           "id": "note-synthesis",
           "node": {
+            "description": "## Synthesis Agent\n\nGemini combines only supplied evidence, filters unsupported source IDs, and states uncertainty.\n\n➡️ JSON Response",
             "display_name": "",
             "documentation": "",
-            "description": "# Synthesis Agent\n\nGemini combines only supplied evidence, filters unsupported citation IDs, and states uncertainty.",
-            "template": { "backgroundColor": "purple" }
-          }
-        }
+            "template": {}
+          },
+          "type": "note"
+        },
+        "dragging": false,
+        "height": 190,
+        "id": "note-synthesis",
+        "measured": { "height": 190, "width": 330 },
+        "position": { "x": 1600, "y": 220 },
+        "positionAbsolute": { "x": 1600, "y": 220 },
+        "resizing": false,
+        "selected": false,
+        "style": { "height": 190, "width": 330 },
+        "type": "noteNode",
+        "width": 330
       },
       {
-        "id": "note-response",
-        "type": "noteNode",
-        "position": { "x": 1840, "y": 220 },
-        "width": 280,
-        "height": 170,
         "data": {
-          "type": "note",
           "id": "note-response",
           "node": {
+            "description": "## JSON Response\n\nCompleted/partial status, answer, recommendation, agent results, sources, warnings, and timing.",
             "display_name": "",
             "documentation": "",
-            "description": "# JSON Response\n\nCompleted/partial status, answer, recommendation, agent results, sources, warnings, and timing.",
-            "template": { "backgroundColor": "blue" }
-          }
-        }
+            "template": {}
+          },
+          "type": "note"
+        },
+        "dragging": false,
+        "height": 180,
+        "id": "note-response",
+        "measured": { "height": 180, "width": 320 },
+        "position": { "x": 2010, "y": 225 },
+        "positionAbsolute": { "x": 2010, "y": 225 },
+        "resizing": false,
+        "selected": false,
+        "style": { "height": 180, "width": 320 },
+        "type": "noteNode",
+        "width": 320
       }
     ],
-    "edges": [
-      { "id": "api-supervisor", "source": "note-api", "target": "note-supervisor" },
-      { "id": "supervisor-market", "source": "note-supervisor", "target": "note-market" },
-      { "id": "supervisor-rag", "source": "note-supervisor", "target": "note-rag" },
-      { "id": "supervisor-news", "source": "note-supervisor", "target": "note-news" },
-      { "id": "market-portfolio", "source": "note-market", "target": "note-portfolio" },
-      { "id": "rag-portfolio", "source": "note-rag", "target": "note-portfolio" },
-      { "id": "news-portfolio", "source": "note-news", "target": "note-portfolio" },
-      { "id": "portfolio-synthesis", "source": "note-portfolio", "target": "note-synthesis" },
-      { "id": "synthesis-response", "source": "note-synthesis", "target": "note-response" }
-    ],
-    "viewport": { "x": 40, "y": 120, "zoom": 0.65 }
+    "edges": [],
+    "viewport": { "x": 40, "y": 120, "zoom": 0.6 }
   }
 }

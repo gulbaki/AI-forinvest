@@ -31,6 +31,9 @@ services:
     environment:
       LANGFLOW_AUTO_LOGIN: "true"
       LANGFLOW_LOAD_FLOWS_PATH: /app/flows
+      LANGFLOW_CONFIG_DIR: /app/langflow
+      LANGFLOW_DATABASE_URL: sqlite:////app/langflow/langflow.db
+      DO_NOT_TRACK: "true"
     ports:
       - "7860:7860"
     volumes:

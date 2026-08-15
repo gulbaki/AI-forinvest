@@ -2,6 +2,8 @@
 
 A multi-agent financial analysis API: real-time market data (Yahoo Finance MCP), retrieval over company filings (RAG on Chroma), news search (Tavily MCP), and deterministic portfolio optimization — orchestrated with LangGraph and synthesized by Gemini into a single cited answer.
 
+![Langflow visual workflow](docs/images/langflow-workflow.png)
+
 > Decision-support only. Not investment advice.
 
 ## Architecture
