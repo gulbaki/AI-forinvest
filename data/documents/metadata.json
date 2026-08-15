@@ -1,0 +1,24 @@
+{
+  "apple-2023-10k.pdf": {
+    "ticker": "AAPL",
+    "company": "Apple",
+    "year": 2023,
+    "documentType": "10-k"
+  },
+  "cdn-dynmedia-1.microsoft.com.pdf": {
+    "ticker": "MSFT",
+    "company": "Microsoft",
+    "year": 2023,
+    "documentType": "annual-report"
+  },
+  "deloitte-2023-technology-industry-outlook.pdf": {
+    "company": "Deloitte",
+    "year": 2023,
+    "documentType": "industry-analysis"
+  },
+  "fidelity-investment-research-q3-2023.pdf": {
+    "company": "Fidelity",
+    "year": 2023,
+    "documentType": "performance-analysis"
+  }
+}

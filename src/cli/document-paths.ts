@@ -1,7 +1,7 @@
 import { readdir, stat } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 
-const supportedExtensions = new Set(['.pdf', '.md', '.txt']);
+const supportedExtensions = new Set(['.pdf', '.docx', '.md', '.txt']);
 
 function isSupported(path: string): boolean {
   return supportedExtensions.has(extname(path).toLowerCase());
@@ -26,7 +26,7 @@ export async function resolveDocumentPaths(path: string): Promise<string[]> {
   const details = await stat(path);
   if (details.isFile()) {
     if (!isSupported(path)) {
-      throw new Error('Document must be a PDF, Markdown, or text file');
+      throw new Error('Document must be a PDF, DOCX, Markdown, or text file');
     }
     return [path];
   }

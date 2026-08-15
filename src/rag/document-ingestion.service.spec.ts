@@ -1,63 +1,82 @@
+import { Document } from '@langchain/core/documents';
+
 import { DocumentIngestionService } from './document-ingestion.service.js';
-import type { LocalDocumentLoader } from './local-document-loader.js';
-import type { VectorDocument, VectorStorePort } from './vector-store.port.js';
+import type { DocumentLoaderPort } from './local-document-loader.js';
+import type { VectorStorePort } from './vector-store.port.js';
 
 describe('DocumentIngestionService', () => {
-  it('chunks pages and preserves source metadata', async () => {
-    const loader = {
+  it('chunks pages and stores flat citable metadata with stable ids', async () => {
+    const loader: DocumentLoaderPort = {
       load: jest.fn().mockResolvedValue([
-        {
-          text: 'abcdefghij',
+        new Document({
+          pageContent:
+            'Apple reported strong revenue growth. Services expanded again.',
           metadata: {
             document: 'AAPL-2023.pdf',
             sourcePath: '/reports/AAPL-2023.pdf',
             page: 7,
           },
-        },
+        }),
       ]),
-    } as unknown as LocalDocumentLoader;
-    const stored: VectorDocument[][] = [];
+    };
+    const stored: Document[][] = [];
+    const storedIds: (string[] | undefined)[] = [];
     const vectorStore: VectorStorePort = {
-      addDocuments: jest.fn((documents) => {
+      addDocuments: jest.fn((documents: Document[], options) => {
         stored.push(documents);
+        storedIds.push(options?.ids);
         return Promise.resolve();
       }),
-      search: jest.fn(),
+      similaritySearch: jest.fn(),
     };
     const service = new DocumentIngestionService(loader, vectorStore, {
-      chunkSize: 6,
-      overlap: 2,
+      chunkSize: 45,
+      chunkOverlap: 0,
     });
 
-    const result = await service.ingest('/reports/AAPL-2023.pdf');
+    const result = await service.ingest('/reports/AAPL-2023.pdf', {
+      ticker: 'AAPL',
+      company: 'Apple',
+      year: 2023,
+      documentType: '10-k',
+    });
 
-    expect(result).toEqual({ document: 'AAPL-2023.pdf', chunks: 2 });
-    expect(stored[0]?.[0]?.id).toMatch(/^AAPL-2023-p7-c0-[a-f0-9]{12}$/);
-    expect(stored[0]?.[1]?.id).toMatch(/^AAPL-2023-p7-c1-[a-f0-9]{12}$/);
-    expect(
-      stored[0]?.map((document) => ({
-        text: document.text,
-        metadata: document.metadata,
-      })),
-    ).toEqual([
-      {
-        text: 'abcdef',
-        metadata: {
-          document: 'AAPL-2023.pdf',
-          sourcePath: '/reports/AAPL-2023.pdf',
-          page: 7,
-          chunk: 0,
-        },
-      },
-      {
-        text: 'efghij',
-        metadata: {
-          document: 'AAPL-2023.pdf',
-          sourcePath: '/reports/AAPL-2023.pdf',
-          page: 7,
-          chunk: 1,
-        },
-      },
-    ]);
+    expect(result.document).toBe('AAPL-2023.pdf');
+    expect(result.chunks).toBeGreaterThan(1);
+
+    const documents = stored[0] ?? [];
+    expect(storedIds[0]).toEqual(documents.map((document) => document.id));
+    documents.forEach((document, index) => {
+      expect(document.id).toMatch(
+        new RegExp(`^AAPL-2023-p7-c${index}-[a-f0-9]{12}$`),
+      );
+      expect(document.metadata).toEqual({
+        document: 'AAPL-2023.pdf',
+        sourcePath: '/reports/AAPL-2023.pdf',
+        page: 7,
+        ticker: 'AAPL',
+        company: 'Apple',
+        year: 2023,
+        documentType: '10-k',
+        chunk: index,
+        chunkId: document.id,
+      });
+    });
+  });
+
+  it('skips the vector store when a document produces no chunks', async () => {
+    const loader: DocumentLoaderPort = {
+      load: jest.fn().mockResolvedValue([]),
+    };
+    const addDocuments = jest.fn();
+    const service = new DocumentIngestionService(loader, {
+      addDocuments,
+      similaritySearch: jest.fn(),
+    });
+
+    const result = await service.ingest('/reports/empty.md');
+
+    expect(result).toEqual({ document: 'empty.md', chunks: 0 });
+    expect(addDocuments).not.toHaveBeenCalled();
   });
 });

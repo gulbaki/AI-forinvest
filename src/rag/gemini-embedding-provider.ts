@@ -45,14 +45,32 @@ export function createGeminiEmbeddingProvider(
   );
 }
 
+// BatchEmbedContentsRequest allows at most 100 texts per request.
+const MAX_TEXTS_PER_REQUEST = 100;
+
 export class GeminiEmbeddingProvider implements EmbeddingPort {
   constructor(
     private readonly client: EmbeddingClient,
     private readonly model: string,
   ) {}
 
-  embedDocuments(texts: string[]): Promise<number[][]> {
-    return this.embed(texts, 'RETRIEVAL_DOCUMENT');
+  async embedDocuments(texts: string[]): Promise<number[][]> {
+    const embeddings: number[][] = [];
+
+    for (
+      let start = 0;
+      start < texts.length;
+      start += MAX_TEXTS_PER_REQUEST
+    ) {
+      embeddings.push(
+        ...(await this.embed(
+          texts.slice(start, start + MAX_TEXTS_PER_REQUEST),
+          'RETRIEVAL_DOCUMENT',
+        )),
+      );
+    }
+
+    return embeddings;
   }
 
   async embedQuery(text: string): Promise<number[]> {

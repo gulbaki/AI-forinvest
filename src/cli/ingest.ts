@@ -1,9 +1,11 @@
+import { basename } from 'node:path';
+
 import { EnvironmentSchema } from '../config/environment.js';
 import { createChromaVectorStore } from '../rag/chroma-vector-store.factory.js';
 import { DocumentIngestionService } from '../rag/document-ingestion.service.js';
 import { createGeminiEmbeddingProvider } from '../rag/gemini-embedding-provider.js';
 import { LocalDocumentLoader } from '../rag/local-document-loader.js';
-import { PdfJsTextExtractor } from '../rag/pdfjs-text-extractor.js';
+import { loadDocumentMetadataManifest } from './document-metadata.js';
 import { resolveDocumentPaths } from './document-paths.js';
 
 const RagEnvironmentSchema = EnvironmentSchema.pick({
@@ -29,17 +31,23 @@ async function main(): Promise<void> {
   const embeddings = createGeminiEmbeddingProvider(environment);
   const vectorStore = createChromaVectorStore(environment, embeddings);
   const ingestion = new DocumentIngestionService(
-    new LocalDocumentLoader(new PdfJsTextExtractor()),
+    new LocalDocumentLoader(),
     vectorStore,
   );
   const documents = await resolveDocumentPaths(path);
+  const metadataByDocument = await loadDocumentMetadataManifest(path);
 
   if (documents.length === 0) {
-    throw new Error(`No PDF, Markdown, or text documents found in ${path}`);
+    throw new Error(
+      `No PDF, DOCX, Markdown, or text documents found in ${path}`,
+    );
   }
 
   for (const document of documents) {
-    const result = await ingestion.ingest(document);
+    const result = await ingestion.ingest(
+      document,
+      metadataByDocument[basename(document)],
+    );
     console.log(JSON.stringify({ event: 'document_ingested', ...result }));
   }
 }

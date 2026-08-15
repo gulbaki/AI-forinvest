@@ -11,6 +11,7 @@ describe('resolveDocumentPaths', () => {
     await mkdir(nested);
     await Promise.all([
       writeFile(join(directory, 'AAPL.pdf'), ''),
+      writeFile(join(directory, 'MSFT.docx'), ''),
       writeFile(join(nested, 'MSFT.md'), ''),
       writeFile(join(directory, 'notes.txt'), ''),
       writeFile(join(directory, 'ignore.csv'), ''),
@@ -18,6 +19,7 @@ describe('resolveDocumentPaths', () => {
 
     await expect(resolveDocumentPaths(directory)).resolves.toEqual([
       join(directory, 'AAPL.pdf'),
+      join(directory, 'MSFT.docx'),
       join(nested, 'MSFT.md'),
       join(directory, 'notes.txt'),
     ]);

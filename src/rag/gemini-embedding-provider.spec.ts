@@ -37,6 +37,31 @@ describe('GeminiEmbeddingProvider', () => {
     });
   });
 
+  it('splits document embedding into batches of at most 100 texts', async () => {
+    const embedContent = jest.fn(
+      (request: { contents: string[] }): Promise<unknown> =>
+        Promise.resolve({
+          embeddings: request.contents.map((text) => ({
+            values: [text.length],
+          })),
+        }),
+    );
+    const provider = new GeminiEmbeddingProvider(
+      { models: { embedContent } } as never,
+      'gemini-embedding-001',
+    );
+    const texts = Array.from({ length: 250 }, (_, index) => `chunk-${index}`);
+
+    const embeddings = await provider.embedDocuments(texts);
+
+    expect(embeddings).toHaveLength(250);
+    expect(embedContent).toHaveBeenCalledTimes(3);
+    const batchSizes = embedContent.mock.calls.map(
+      (call) => call[0].contents.length,
+    );
+    expect(batchSizes).toEqual([100, 100, 50]);
+  });
+
   it('rejects incomplete embedding responses', async () => {
     const provider = new GeminiEmbeddingProvider(
       {

@@ -10,4 +10,4 @@ coverage/
 data/chroma/
 data/documents/*
 !data/documents/.gitkeep
-
+!data/documents/metadata.json

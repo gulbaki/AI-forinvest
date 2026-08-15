@@ -2,19 +2,12 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { Document } from '@langchain/core/documents';
+
 import {
   LocalDocumentLoader,
-  type PdfTextExtractor,
+  type FileLoaderFactory,
 } from './local-document-loader.js';
-
-class FakePdfTextExtractor implements PdfTextExtractor {
-  readonly paths: string[] = [];
-
-  extractPages(path: string): Promise<string[]> {
-    this.paths.push(path);
-    return Promise.resolve(['first page', 'second page']);
-  }
-}
 
 describe('LocalDocumentLoader', () => {
   let directory: string;
@@ -30,29 +23,89 @@ describe('LocalDocumentLoader', () => {
   it('loads a Markdown document as one text page', async () => {
     const path = join(directory, 'industry-report.md');
     await writeFile(path, '# Technology trends', 'utf8');
-    const loader = new LocalDocumentLoader(new FakePdfTextExtractor());
+    const loader = new LocalDocumentLoader();
 
     const pages = await loader.load(path);
 
     expect(pages).toEqual([
-      {
-        text: '# Technology trends',
+      new Document({
+        pageContent: '# Technology trends',
         metadata: {
           document: 'industry-report.md',
           sourcePath: path,
         },
-      },
+      }),
     ]);
   });
 
-  it('preserves page numbers returned by the PDF extractor', async () => {
+  it('flattens PDF loader metadata to citable page fields', async () => {
     const path = join(directory, 'aapl-2023-10k.pdf');
-    const extractor = new FakePdfTextExtractor();
-    const loader = new LocalDocumentLoader(extractor);
+    const loadedPaths: string[] = [];
+    const pdfLoader: FileLoaderFactory = (pdfPath) => ({
+      load: () => {
+        loadedPaths.push(pdfPath);
+        return Promise.resolve([
+          new Document({
+            pageContent: 'first page',
+            metadata: {
+              source: pdfPath,
+              pdf: { totalPages: 2, info: { Title: '10-K' } },
+              loc: { pageNumber: 1 },
+            },
+          }),
+          new Document({
+            pageContent: 'second page',
+            metadata: {
+              source: pdfPath,
+              pdf: { totalPages: 2, info: { Title: '10-K' } },
+              loc: { pageNumber: 2 },
+            },
+          }),
+        ]);
+      },
+    });
+    const loader = new LocalDocumentLoader(pdfLoader);
 
     const pages = await loader.load(path);
 
-    expect(extractor.paths).toEqual([path]);
-    expect(pages.map((page) => page.metadata.page)).toEqual([1, 2]);
+    expect(loadedPaths).toEqual([path]);
+    expect(pages.map((page) => page.metadata)).toEqual([
+      { document: 'aapl-2023-10k.pdf', sourcePath: path, page: 1 },
+      { document: 'aapl-2023-10k.pdf', sourcePath: path, page: 2 },
+    ]);
+  });
+
+  it('loads a DOCX document without page metadata', async () => {
+    const path = join(directory, 'msft-2023-annual-report.docx');
+    const docxLoader: FileLoaderFactory = () => ({
+      load: () =>
+        Promise.resolve([
+          new Document({
+            pageContent: 'Dear shareholders',
+            metadata: { source: path },
+          }),
+        ]),
+    });
+    const loader = new LocalDocumentLoader(undefined, docxLoader);
+
+    const pages = await loader.load(path);
+
+    expect(pages).toEqual([
+      new Document({
+        pageContent: 'Dear shareholders',
+        metadata: {
+          document: 'msft-2023-annual-report.docx',
+          sourcePath: path,
+        },
+      }),
+    ]);
+  });
+
+  it('rejects unsupported extensions', async () => {
+    const loader = new LocalDocumentLoader();
+
+    await expect(loader.load(join(directory, 'data.csv'))).rejects.toThrow(
+      'Unsupported document extension: .csv',
+    );
   });
 });

@@ -3,15 +3,21 @@ import type { VectorStorePort } from './vector-store.port.js';
 
 describe('RetrieverService', () => {
   it('uses the configured result limit', async () => {
-    const search = jest.fn().mockResolvedValue([]);
+    const similaritySearch = jest.fn().mockResolvedValue([]);
     const vectorStore: VectorStorePort = {
       addDocuments: jest.fn(),
-      search,
+      similaritySearch,
     };
     const retriever = new RetrieverService(vectorStore, 4);
 
-    await retriever.retrieve('What are MSFT risk factors?');
+    await retriever.retrieve('What are MSFT risk factors?', {
+      ticker: 'MSFT',
+    });
 
-    expect(search).toHaveBeenCalledWith('What are MSFT risk factors?', 4);
+    expect(similaritySearch).toHaveBeenCalledWith(
+      'What are MSFT risk factors?',
+      4,
+      { ticker: 'MSFT' },
+    );
   });
 });

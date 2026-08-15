@@ -1,14 +1,18 @@
-export interface VectorDocument {
-  id: string;
-  text: string;
-  metadata: Record<string, string | number>;
-}
+import type { Document } from '@langchain/core/documents';
 
-export interface VectorSearchResult extends VectorDocument {
-  score: number;
-}
+export type VectorStoreFilter = Record<
+  string,
+  string | number | boolean
+>;
 
 export interface VectorStorePort {
-  addDocuments(documents: VectorDocument[]): Promise<void>;
-  search(query: string, limit: number): Promise<VectorSearchResult[]>;
+  addDocuments(
+    documents: Document[],
+    options?: { ids?: string[] },
+  ): Promise<unknown>;
+  similaritySearch(
+    query: string,
+    k: number,
+    filter?: VectorStoreFilter,
+  ): Promise<Document[]>;
 }

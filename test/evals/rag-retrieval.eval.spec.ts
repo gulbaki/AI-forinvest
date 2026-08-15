@@ -1,24 +1,17 @@
 import { basename } from 'node:path';
 
-import {
-  ChromaVectorStore,
-  type ChromaClientPort,
-  type ChromaCollection,
-} from '../../src/rag/chroma-vector-store.js';
+import { Document } from '@langchain/core/documents';
+
 import { DocumentIngestionService } from '../../src/rag/document-ingestion.service.js';
 import type { EmbeddingPort } from '../../src/rag/embedding.port.js';
-import {
-  LocalDocumentLoader,
-  type PdfTextExtractor,
-} from '../../src/rag/local-document-loader.js';
+import type { DocumentLoaderPort } from '../../src/rag/local-document-loader.js';
 import { RetrieverService } from '../../src/rag/retriever.service.js';
-
-type Metadata = Record<string, string | number>;
+import type { VectorStorePort } from '../../src/rag/vector-store.port.js';
 
 const fixtureDocuments: Record<string, string> = {
   'AAPL 10-K (2023).pdf':
     'AAPL Apple financial results: revenue, profitability, cash flow and five-year financial performance.',
-  'MSFT Annual Report (2023).pdf':
+  'MSFT Annual Report (2023).docx':
     'MSFT Microsoft annual report risk factors include cybersecurity, competition and regulatory exposure.',
   'Industry Analysis Report.pdf':
     'Technology and tech sector trends, industry outlook, current market news and artificial intelligence adoption.',
@@ -79,57 +72,34 @@ class DeterministicEmbeddings implements EmbeddingPort {
   }
 }
 
-class InMemoryChromaCollection implements ChromaCollection {
-  private rows: Array<{
-    id: string;
-    embedding: number[];
-    metadata: Metadata;
-    document: string;
-  }> = [];
+class InMemoryVectorStore implements VectorStorePort {
+  private rows: Array<{ document: Document; embedding: number[] }> = [];
 
-  upsert(args: {
-    ids: string[];
-    embeddings: number[][];
-    metadatas: Metadata[];
-    documents: string[];
-  }): Promise<void> {
-    const rowsById = new Map(this.rows.map((row) => [row.id, row]));
-    args.ids.forEach((id, index) => {
-      rowsById.set(id, {
-        id,
-        embedding: args.embeddings[index] ?? [],
-        metadata: args.metadatas[index] ?? {},
-        document: args.documents[index] ?? '',
-      });
+  constructor(private readonly embeddings: EmbeddingPort) {}
+
+  async addDocuments(documents: Document[]): Promise<void> {
+    const embeddings = await this.embeddings.embedDocuments(
+      documents.map((document) => document.pageContent),
+    );
+    documents.forEach((document, index) => {
+      this.rows.push({ document, embedding: embeddings[index] ?? [] });
     });
-    this.rows = [...rowsById.values()];
-    return Promise.resolve();
   }
 
-  query(args: { queryEmbeddings: number[][]; nResults: number }): Promise<{
-    ids: string[][];
-    documents: (string | null)[][];
-    metadatas: (Metadata | null)[][];
-    distances: (number | null)[][];
-  }> {
-    const query = args.queryEmbeddings[0] ?? [];
-    const matches = this.rows
+  async similaritySearch(query: string, k: number): Promise<Document[]> {
+    const queryEmbedding = await this.embeddings.embedQuery(query);
+
+    return this.rows
       .map((row) => ({
-        ...row,
+        document: row.document,
         distance: row.embedding.reduce(
-          (sum, value, index) => sum + (value - (query[index] ?? 0)) ** 2,
+          (sum, value, index) => sum + (value - (queryEmbedding[index] ?? 0)) ** 2,
           0,
         ),
       }))
       .sort((left, right) => left.distance - right.distance)
-      .slice(0, args.nResults);
-
-    return Promise.resolve({
-      ids: [matches.map((match) => match.id)],
-      documents: [matches.map((match) => match.document)],
-      metadatas: [matches.map((match) => match.metadata)],
-      distances: [matches.map((match) => match.distance)],
-    });
+      .slice(0, k)
+      .map((row) => row.document);
   }
 }
 
@@ -137,25 +107,24 @@ describe('RAG retrieval evaluation', () => {
   let retriever: RetrieverService;
 
   beforeAll(async () => {
-    const extractor: PdfTextExtractor = {
-      extractPages: jest.fn((path: string) =>
-        Promise.resolve([fixtureDocuments[basename(path)] ?? '']),
-      ),
+    const loader: DocumentLoaderPort = {
+      load: (path: string) =>
+        Promise.resolve([
+          new Document({
+            pageContent: fixtureDocuments[basename(path)] ?? '',
+            metadata: {
+              document: basename(path),
+              sourcePath: path,
+              page: 1,
+            },
+          }),
+        ]),
     };
-    const collection = new InMemoryChromaCollection();
-    const client: ChromaClientPort = {
-      getOrCreateCollection: jest.fn(() => Promise.resolve(collection)),
-    };
-    const vectorStore = new ChromaVectorStore(
-      client,
-      new DeterministicEmbeddings(),
-      'rag-evaluation',
-    );
-    const ingestion = new DocumentIngestionService(
-      new LocalDocumentLoader(extractor),
-      vectorStore,
-      { chunkSize: 5_000, overlap: 0 },
-    );
+    const vectorStore = new InMemoryVectorStore(new DeterministicEmbeddings());
+    const ingestion = new DocumentIngestionService(loader, vectorStore, {
+      chunkSize: 5_000,
+      chunkOverlap: 0,
+    });
 
     for (const document of Object.keys(fixtureDocuments)) {
       await ingestion.ingest(`/fixtures/${document}`);
@@ -169,7 +138,7 @@ describe('RAG retrieval evaluation', () => {
       "How has AAPL's financial performance been over the last 5 years?",
       'AAPL 10-K (2023).pdf',
     ],
-    ["What are MSFT's risk factors?", 'MSFT Annual Report (2023).pdf'],
+    ["What are MSFT's risk factors?", 'MSFT Annual Report (2023).docx'],
     [
       'What trends are being seen in the Tech sector?',
       'Industry Analysis Report.pdf',
@@ -184,9 +153,12 @@ describe('RAG retrieval evaluation', () => {
     async (query, expectedDocument) => {
       const results = await retriever.retrieve(query);
 
-      expect(results.map((result) => result.metadata.document)).toContain(
-        expectedDocument,
-      );
+      expect(
+        results.map(
+          (result) =>
+            (result.metadata as Record<string, unknown>)['document'],
+        ),
+      ).toContain(expectedDocument);
     },
   );
 });
