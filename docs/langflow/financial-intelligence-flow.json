@@ -37,7 +37,7 @@
           "node": {
             "display_name": "",
             "documentation": "",
-            "description": "# Supervisor\n\nChooses Market, RAG, and News evidence. A five-year query sets `period: 5y`.",
+            "description": "# Supervisor\n\nGemini structured routing chooses Market, RAG, and News evidence; selected agents run in parallel. A five-year query sets `period: 5y`.",
             "template": { "backgroundColor": "purple" }
           }
         }
@@ -148,8 +148,10 @@
     "edges": [
       { "id": "api-supervisor", "source": "note-api", "target": "note-supervisor" },
       { "id": "supervisor-market", "source": "note-supervisor", "target": "note-market" },
-      { "id": "market-rag", "source": "note-market", "target": "note-rag" },
-      { "id": "rag-news", "source": "note-rag", "target": "note-news" },
+      { "id": "supervisor-rag", "source": "note-supervisor", "target": "note-rag" },
+      { "id": "supervisor-news", "source": "note-supervisor", "target": "note-news" },
+      { "id": "market-portfolio", "source": "note-market", "target": "note-portfolio" },
+      { "id": "rag-portfolio", "source": "note-rag", "target": "note-portfolio" },
       { "id": "news-portfolio", "source": "note-news", "target": "note-portfolio" },
       { "id": "portfolio-synthesis", "source": "note-portfolio", "target": "note-synthesis" },
       { "id": "synthesis-response", "source": "note-synthesis", "target": "note-response" }

@@ -10,7 +10,7 @@ This project is a research assistant, not investment advice.
 - Gemini structured generation and Gemini embeddings.
 - Yahoo Finance MCP for historical prices and stock information.
 - Tavily MCP for current portfolio news.
-- PDF, Markdown, and text ingestion with page-aware citations.
+- PDF, DOCX, Markdown, and text ingestion with page-aware citations.
 - Chroma vector storage and retrieval.
 - LangGraph orchestration across Supervisor, Market, RAG, News, Portfolio, and Synthesis agents.
 - Deterministic 5% portfolio allocation search.
@@ -23,16 +23,18 @@ This project is a research assistant, not investment advice.
 
 ```mermaid
 flowchart LR
-    API["NestJS API"] --> SUP["Supervisor"]
+    API["NestJS API"] --> SUP["Supervisor\nGemini structured routing"]
     SUP --> MARKET["Market Agent\nYahoo Finance MCP"]
-    MARKET --> RAG["RAG Agent\nGemini + Chroma"]
-    RAG --> NEWS["News Agent\nTavily MCP"]
-    NEWS --> PORT["Portfolio Agent\nDeterministic optimizer"]
+    SUP --> RAG["RAG Agent\nGemini + Chroma"]
+    SUP --> NEWS["News Agent\nTavily MCP"]
+    MARKET --> PORT["Portfolio Agent\nDeterministic optimizer"]
+    RAG --> PORT
+    NEWS --> PORT
     PORT --> SYN["Synthesis Agent\nGemini"]
     SYN --> JSON["Cited JSON response"]
 ```
 
-The graph has a fixed, inspectable harness. The Supervisor decides which specialist nodes are active; inactive nodes return immediately. We intentionally do not add planner, reflection, replay, or autonomous retry agents.
+The graph has a fixed, inspectable harness. The Supervisor asks Gemini for a Zod-validated structured routing decision; the selected specialist nodes run in parallel and inactive nodes return immediately. If the routing call itself fails, the workflow falls back to running every specialist and records a warning instead of failing the request. We intentionally do not add planner, reflection, replay, or autonomous retry agents.
 
 LangGraph is the runtime source of truth. Langflow is an importable visual companion for explanation and review.
 
@@ -144,7 +146,7 @@ The app image includes Node.js, Python, pinned `uv`, and the lockfile-pinned Tav
 To ingest from the running app image:
 
 ```bash
-docker compose run --rm app npm run ingest -- --path data/documents
+docker compose exec app node dist/cli/ingest.js --path data/documents
 ```
 
 ## API
@@ -189,19 +191,33 @@ Returns `{"status":"ok"}` when the API process is ready.
 
 Interactive Swagger documentation.
 
+### `GET /`
+
+A minimal single-page web UI for interactive demos: type a query (or pick one of
+the five challenge queries), optionally attach the sample portfolio, and inspect
+the answer, portfolio recommendation, warnings, and cited sources. It is a
+dependency-free static page served by the API itself and calls the same
+`POST /api/v1/analyze` endpoint.
+
 ## Document ingestion and RAG
 
-The ingestion command recursively accepts `.pdf`, `.md`, and `.txt` files. PDFs are extracted page by page. Text is split into overlapping chunks with deterministic IDs, embedded by Gemini, and upserted into the `financial-reports` Chroma collection.
+The ingestion command recursively accepts `.pdf`, `.docx`, `.md`, and `.txt` files. PDFs are loaded page by page with the LangChain `PDFLoader`, DOCX files with `DocxLoader`. Text is split into overlapping chunks by `RecursiveCharacterTextSplitter` with deterministic chunk IDs, embedded by Gemini, and upserted into the `financial-reports` Chroma collection through the LangChain Chroma vector store.
+
+`data/documents/metadata.json` maps each filename to validated financial
+metadata (`ticker`, `company`, `year`, and `documentType`). Ingestion copies
+those fields to every chunk. When a request contains exactly one ticker, RAG
+adds a Chroma metadata filter such as `{ ticker: "MSFT" }`; unrelated company
+reports are therefore excluded before semantic ranking.
 
 Every retrieved result retains:
 
 - source file;
 - page number when applicable;
 - chunk number;
-- excerpt;
-- similarity score.
+- company, ticker, year, and document type when configured;
+- excerpt.
 
-The table-driven Jest evaluation sends all five challenge queries through the production document loader, ingestion service, Chroma adapter, and retriever. It uses deterministic test embeddings and an in-memory Chroma-compatible collection, then asserts that an expected report appears in the result set. It requires no network credentials.
+The table-driven Jest evaluation sends all five challenge queries through the production ingestion service and retriever. It uses deterministic test embeddings, a fixture document loader, and an in-memory vector store behind the same port the LangChain Chroma store satisfies, then asserts that an expected report appears in the result set. It requires no network credentials, so the LangChain Chroma call path itself is exercised by `npm run ingest` and a live query rather than by unit tests.
 
 ## Langflow visual workflow
 
@@ -223,7 +239,7 @@ Important test groups include:
 
 - MCP configuration, stdio sessions, reuse, retry, and close behavior;
 - five-year Market Agent routing;
-- PDF loading, chunking, embeddings, and Chroma mapping;
+- document loading (PDF/DOCX/Markdown), chunk metadata, and embeddings;
 - five-query RAG retrieval evaluation;
 - LangGraph routing, skipped nodes, and partial failure behavior;
 - feasible and infeasible portfolio scenarios;
@@ -265,8 +281,8 @@ docs/langflow/     Importable visual companion
 
 ## External integrations
 
-Yahoo MCP is revision-pinned in `src/mcp/mcp-server-config.ts`, while Tavily MCP is exact-version pinned in `package.json` and `package-lock.json` for reproducible demos. The first Yahoo MCP launch still requires network access so `uvx` can populate its cache.
-MCP connections and tool calls use a configurable deadline, one bounded transient retry, shared in-flight sessions, and best-effort bounded cleanup. Yahoo responses are validated so the upstream server's plain-text error messages cannot be cited as market data.
+Yahoo MCP is revision-pinned in `src/mcp/mcp-server-config.ts`, while Tavily MCP is exact-version pinned in `package.json` and `package-lock.json` for reproducible demos. The Yahoo launch also constrains its Python dependency with `--with "mcp<2"`, because the pinned server revision imports `mcp.server.fastmcp`, which the mcp 2.0.0 SDK removed. The first Yahoo MCP launch still requires network access so `uvx` can populate its cache.
+MCP connections and tool calls use the MCP SDK request deadline (configurable via `MCP_TIMEOUT_MS`), one bounded transient retry, shared in-flight sessions, and best-effort cleanup. Yahoo responses are validated so the upstream server's plain-text error messages cannot be cited as market data.
 
 - [Yahoo Finance MCP](https://github.com/Alex2Yang97/yahoo-finance-mcp)
 - [Tavily MCP](https://docs.tavily.com/documentation/mcp)
