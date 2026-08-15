@@ -20,7 +20,7 @@ import type {
 } from '../synthesis/synthesis-agent.js';
 import type {
   SupervisorDecision,
-  SupervisorRouter,
+  SupervisorRouterPort,
 } from './supervisor-router.js';
 import { GroundedAnalysisError } from './grounded-analysis.error.js';
 
@@ -73,7 +73,7 @@ interface PortfolioAgentPort {
 }
 
 export interface FinancialAnalysisDependencies {
-  router: SupervisorRouter;
+  router: SupervisorRouterPort;
   marketAgent: MarketAgentPort;
   ragAgent: RagAgentPort;
   newsAgent: NewsAgentPort;
@@ -118,6 +118,10 @@ const WorkflowState = Annotation.Root({
 type WorkflowStateValue = typeof WorkflowState.State;
 type WorkflowStateUpdate = typeof WorkflowState.Update;
 
+const NO_SPECIALISTS_ANSWER =
+  'We could not determine which financial analysis your question requires. ' +
+  'This might be a problem on our side — please rephrase your question or contact support.';
+
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Unknown error';
 }
@@ -159,36 +163,61 @@ export class FinancialAnalysisWorkflow {
     };
 
     const graph = new StateGraph(WorkflowState)
-      .addNode('supervisor', (state) => ({
-        decision: dependencies.router.route(state.query),
-      }))
+      .addNode('supervisor', async (state) => {
+        try {
+          const routed = await dependencies.router.route(state.query);
+          const decision =
+            state.portfolioRequest !== undefined && !routed.runMarket
+              ? {
+                  ...routed,
+                  runMarket: true,
+                  rationale: [
+                    ...routed.rationale,
+                    'portfolio input requires current market evidence',
+                  ],
+                }
+              : routed;
+          return { decision };
+        } catch (error) {
+          return {
+            decision: {
+              runMarket: true,
+              runRag: true,
+              runNews: true,
+              period: '1y',
+              rationale: ['router-fallback: running every specialist'],
+            } satisfies SupervisorDecision,
+            warnings: [
+              `supervisor router failed: ${errorMessage(error)}; running every specialist`,
+            ],
+          };
+        }
+      })
       .addNode('market', (state) =>
-        state.decision.runMarket
-          ? runSpecialist('market', () =>
-              dependencies.marketAgent.run({
-                tickers: state.tickers,
-                period: state.decision.period,
-              }),
-            )
-          : {},
+        runSpecialist('market', () =>
+          dependencies.marketAgent.run({
+            tickers: state.tickers,
+            period: state.decision.period,
+          }),
+        ),
       )
       .addNode('rag', (state) =>
-        state.decision.runRag
-          ? runSpecialist('rag', () =>
-              dependencies.ragAgent.run({ query: state.query }),
-            )
-          : {},
+        runSpecialist('rag', () =>
+          dependencies.ragAgent.run({
+            query: state.query,
+            tickers: state.tickers,
+          }),
+        ),
       )
       .addNode('news', (state) =>
-        state.decision.runNews
-          ? runSpecialist('news', () =>
-              dependencies.newsAgent.run({
-                query: state.query,
-                tickers: state.tickers,
-              }),
-            )
-          : {},
+        runSpecialist('news', () =>
+          dependencies.newsAgent.run({
+            query: state.query,
+            tickers: state.tickers,
+          }),
+        ),
       )
+      .addNode('specialistsDone', () => ({}))
       .addNode('portfolio', async (state) => {
         if (state.portfolioRequest === undefined) {
           return {};
@@ -249,10 +278,29 @@ export class FinancialAnalysisWorkflow {
         }
       })
       .addEdge(START, 'supervisor')
-      .addEdge('supervisor', 'market')
-      .addEdge('market', 'rag')
-      .addEdge('rag', 'news')
-      .addEdge('news', 'portfolio')
+      .addConditionalEdges(
+        'supervisor',
+        (state): SpecialistName[] | typeof END => {
+          const selected: SpecialistName[] = [];
+          if (state.decision.runMarket) {
+            selected.push('market');
+          }
+          if (state.decision.runRag) {
+            selected.push('rag');
+          }
+          if (state.decision.runNews) {
+            selected.push('news');
+          }
+          // An empty selection means no financial analysis applies; the graph
+          // ends and analyze() answers with guidance instead of evidence.
+          return selected.length > 0 ? selected : END;
+        },
+        ['market', 'rag', 'news', END],
+      )
+      .addEdge('market', 'specialistsDone')
+      .addEdge('rag', 'specialistsDone')
+      .addEdge('news', 'specialistsDone')
+      .addEdge('specialistsDone', 'portfolio')
       .addEdge('portfolio', 'synthesis')
       .addEdge('synthesis', END)
       .compile();
@@ -269,6 +317,22 @@ export class FinancialAnalysisWorkflow {
     input: FinancialAnalysisInput,
   ): Promise<FinancialAnalysisOutput> {
     const state = await this.invokeGraph(input);
+    const { decision } = state;
+
+    if (!decision.runMarket && !decision.runRag && !decision.runNews) {
+      return {
+        status: 'partial',
+        answer: NO_SPECIALISTS_ANSWER,
+        citations: [],
+        sources: [],
+        warnings: [
+          ...state.warnings,
+          'No specialist agents were selected for this query.',
+        ],
+        decision,
+        agentResults: state.agentResults,
+      };
+    }
 
     return {
       status: state.failedAgents.length === 0 ? 'completed' : 'partial',
@@ -276,7 +340,7 @@ export class FinancialAnalysisWorkflow {
       citations: state.citations,
       sources: sourcesFrom(state.agentResults),
       warnings: state.warnings,
-      decision: state.decision,
+      decision,
       agentResults: state.agentResults,
       portfolioRecommendation: state.portfolioRecommendation,
     };

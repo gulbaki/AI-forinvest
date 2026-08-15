@@ -50,18 +50,33 @@ export class SynthesisAgent {
       );
     }
 
-    const output = await this.llm.invoke({
+    const request = {
       runName: 'financial-synthesis',
       systemPrompt:
-        'You are a financial research synthesizer. Use only the supplied evidence. Return atomic claims with one or more supporting sourceIds per claim. Put no citation brackets in claim text. Never invent sources or figures. State uncertainty and constraint violations. Do not expose private reasoning.',
+        'You are a financial research synthesizer. Use only the supplied evidence. Return atomic claims with one or more supporting sourceIds per claim. Copy sourceIds exactly from allowedSourceIds. Put no citation brackets in claim text. Never invent sources or figures. State uncertainty and constraint violations. Do not expose private reasoning.',
       userPrompt: JSON.stringify({
         query: input.query,
+        allowedSourceIds: [...validSourceIds],
         evidence: input.agentResults,
       }),
       schema: SynthesisOutputSchema,
-    });
-    const citations = output.claims.flatMap((claim) => claim.sourceIds);
-    const unsupported = citations.filter((id) => !validSourceIds.has(id));
+    };
+    let output = await this.llm.invoke(request);
+    let citations = output.claims.flatMap((claim) => claim.sourceIds);
+    let unsupported = citations.filter((id) => !validSourceIds.has(id));
+    if (unsupported.length > 0) {
+      output = await this.llm.invoke({
+        ...request,
+        userPrompt: JSON.stringify({
+          query: input.query,
+          allowedSourceIds: [...validSourceIds],
+          evidence: input.agentResults,
+          correction: `Use only these exact sourceIds: ${[...validSourceIds].join(', ')}`,
+        }),
+      });
+      citations = output.claims.flatMap((claim) => claim.sourceIds);
+      unsupported = citations.filter((id) => !validSourceIds.has(id));
+    }
     if (unsupported.length > 0) {
       throw new GroundedAnalysisError(
         `The synthesized answer referenced unsupported sources: ${[

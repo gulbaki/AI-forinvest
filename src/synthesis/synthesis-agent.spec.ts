@@ -77,6 +77,44 @@ describe('SynthesisAgent', () => {
     ).rejects.toBeInstanceOf(GroundedAnalysisError);
   });
 
+  it('retries once when the model uses an unsupported source id', async () => {
+    const invoke = jest
+      .fn()
+      .mockResolvedValueOnce({
+        claims: [{ text: 'The portfolio was optimized.', sourceIds: ['portfolio-optimization'] }],
+        warnings: [],
+      })
+      .mockResolvedValueOnce({
+        claims: [{ text: 'The portfolio was optimized.', sourceIds: ['portfolio'] }],
+        warnings: [],
+      });
+    const agent = new SynthesisAgent({ invoke });
+
+    await expect(
+      agent.run({
+        query: 'Optimize this portfolio',
+        agentResults: {
+          portfolio: {
+            summary: 'deterministic recommendation',
+            sources: [
+              {
+                id: 'portfolio',
+                kind: 'market',
+                title: 'Deterministic portfolio optimization',
+              },
+            ],
+            warnings: [],
+          },
+        },
+      }),
+    ).resolves.toEqual({
+      answer: 'The portfolio was optimized [portfolio].',
+      citations: ['portfolio'],
+      warnings: [],
+    });
+    expect(invoke).toHaveBeenCalledTimes(2);
+  });
+
   it('does not call the model when there is no citable evidence', async () => {
     const invoke = jest.fn();
     const agent = new SynthesisAgent({ invoke });

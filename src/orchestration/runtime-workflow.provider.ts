@@ -19,7 +19,7 @@ import { RetrieverService } from '../rag/retriever.service.js';
 import { SynthesisAgent } from '../synthesis/synthesis-agent.js';
 import type { FinancialWorkflowProvider } from '../analysis/analysis.service.js';
 import { FinancialAnalysisWorkflow } from './financial-analysis.workflow.js';
-import { SupervisorRouter } from './supervisor-router.js';
+import { LlmSupervisorRouter } from './supervisor-router.js';
 
 export class RuntimeWorkflowProvider
   implements FinancialWorkflowProvider, OnModuleDestroy
@@ -39,16 +39,13 @@ export class RuntimeWorkflowProvider
     const vectorStore = createChromaVectorStore(environment, embeddings);
     const mcpFactory = new StdioMcpSessionFactory(
       createMcpServerConfigs({ tavilyApiKey: environment.TAVILY_API_KEY }),
-    );
-    this.mcpClient = new ManagedMcpToolClient(
-      mcpFactory,
-      isTransientMcpError,
       environment.MCP_TIMEOUT_MS,
     );
+    this.mcpClient = new ManagedMcpToolClient(mcpFactory, isTransientMcpError);
     const llm = createGeminiStructuredLlm(environment);
 
     this.workflow = new FinancialAnalysisWorkflow({
-      router: new SupervisorRouter(),
+      router: new LlmSupervisorRouter(llm),
       marketAgent: new MarketAgent(this.mcpClient),
       ragAgent: new RagAgent(new RetrieverService(vectorStore)),
       newsAgent: new NewsAgent(this.mcpClient),

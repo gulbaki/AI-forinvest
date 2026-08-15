@@ -3,9 +3,16 @@ import { PortfolioAgent } from '../portfolio/portfolio-agent.js';
 import { PortfolioOptimizer } from '../portfolio/portfolio-optimizer.js';
 import { FinancialAnalysisWorkflow } from './financial-analysis.workflow.js';
 import { GroundedAnalysisError } from './grounded-analysis.error.js';
-import { SupervisorRouter } from './supervisor-router.js';
+import type {
+  SupervisorDecision,
+  SupervisorRouterPort,
+} from './supervisor-router.js';
 
 const emptyResult: AgentResult = { summary: '', sources: [], warnings: [] };
+
+function routerOf(decision: SupervisorDecision): SupervisorRouterPort {
+  return { route: jest.fn().mockResolvedValue(decision) };
+}
 
 describe('FinancialAnalysisWorkflow', () => {
   it('orchestrates the five-year case through LangGraph', async () => {
@@ -30,7 +37,13 @@ describe('FinancialAnalysisWorkflow', () => {
       warnings: [],
     });
     const workflow = new FinancialAnalysisWorkflow({
-      router: new SupervisorRouter(),
+      router: routerOf({
+        runMarket: true,
+        runRag: true,
+        runNews: false,
+        period: '5y',
+        rationale: ['market history and filings'],
+      }),
       marketAgent: { run: marketRun },
       ragAgent: { run: ragRun },
       newsAgent: { run: newsRun },
@@ -46,6 +59,7 @@ describe('FinancialAnalysisWorkflow', () => {
     expect(marketRun).toHaveBeenCalledWith({ tickers: ['AAPL'], period: '5y' });
     expect(ragRun).toHaveBeenCalledWith({
       query: "How has AAPL's financial performance been over the last 5 years?",
+      tickers: ['AAPL'],
     });
     expect(newsRun).not.toHaveBeenCalled();
     expect(result.status).toBe('completed');
@@ -55,7 +69,13 @@ describe('FinancialAnalysisWorkflow', () => {
 
   it('returns a partial result when a specialist agent fails', async () => {
     const workflow = new FinancialAnalysisWorkflow({
-      router: new SupervisorRouter(),
+      router: routerOf({
+        runMarket: true,
+        runRag: true,
+        runNews: false,
+        period: '1y',
+        rationale: ['market and document evidence'],
+      }),
       marketAgent: {
         run: jest.fn().mockRejectedValue(new Error('Yahoo unavailable')),
       },
@@ -91,7 +111,13 @@ describe('FinancialAnalysisWorkflow', () => {
   it('fails the analysis when no specialist produced citable evidence', async () => {
     const synthesisRun = jest.fn();
     const workflow = new FinancialAnalysisWorkflow({
-      router: new SupervisorRouter(),
+      router: routerOf({
+        runMarket: true,
+        runRag: true,
+        runNews: true,
+        period: '1y',
+        rationale: ['broad query'],
+      }),
       marketAgent: { run: jest.fn().mockResolvedValue(emptyResult) },
       ragAgent: { run: jest.fn().mockResolvedValue(emptyResult) },
       newsAgent: { run: jest.fn().mockResolvedValue(emptyResult) },
@@ -103,6 +129,49 @@ describe('FinancialAnalysisWorkflow', () => {
       workflow.analyze({ query: 'What happened?', tickers: [] }),
     ).rejects.toBeInstanceOf(GroundedAnalysisError);
     expect(synthesisRun).not.toHaveBeenCalled();
+  });
+
+  it('falls back to every specialist when the router fails', async () => {
+    const marketRun = jest.fn().mockResolvedValue({
+      summary: 'market evidence',
+      sources: [
+        { id: 'market-source', kind: 'market', title: 'Yahoo Finance' },
+      ],
+      warnings: [],
+    });
+    const ragRun = jest.fn().mockResolvedValue(emptyResult);
+    const newsRun = jest.fn().mockResolvedValue(emptyResult);
+    const workflow = new FinancialAnalysisWorkflow({
+      router: {
+        route: jest.fn().mockRejectedValue(new Error('Gemini rate limited')),
+      },
+      marketAgent: { run: marketRun },
+      ragAgent: { run: ragRun },
+      newsAgent: { run: newsRun },
+      portfolioAgent: { run: jest.fn() },
+      synthesisAgent: {
+        run: jest.fn().mockResolvedValue({
+          answer: 'Best-effort answer.',
+          citations: [],
+          warnings: [],
+        }),
+      },
+    });
+
+    const result = await workflow.analyze({
+      query: 'What happened to AAPL?',
+      tickers: ['AAPL'],
+    });
+
+    expect(marketRun).toHaveBeenCalledTimes(1);
+    expect(ragRun).toHaveBeenCalledTimes(1);
+    expect(newsRun).toHaveBeenCalledTimes(1);
+    expect(result.decision.rationale).toContain(
+      'router-fallback: running every specialist',
+    );
+    expect(result.warnings).toContain(
+      'supervisor router failed: Gemini rate limited; running every specialist',
+    );
   });
 
   it('runs the deterministic Portfolio Agent inside the graph', async () => {
@@ -128,7 +197,13 @@ describe('FinancialAnalysisWorkflow', () => {
       warnings: [],
     };
     const workflow = new FinancialAnalysisWorkflow({
-      router: new SupervisorRouter(),
+      router: routerOf({
+        runMarket: true,
+        runRag: false,
+        runNews: false,
+        period: '1y',
+        rationale: ['portfolio optimization needs market data'],
+      }),
       marketAgent: { run: jest.fn().mockResolvedValue(marketResult) },
       ragAgent: { run: jest.fn().mockResolvedValue(emptyResult) },
       newsAgent: { run: jest.fn().mockResolvedValue(emptyResult) },
@@ -157,5 +232,115 @@ describe('FinancialAnalysisWorkflow', () => {
 
     expect(result.portfolioRecommendation?.status).toBe('infeasible');
     expect(result.agentResults.portfolio?.warnings).toHaveLength(1);
+  });
+
+  it('always fetches market evidence when a portfolio is supplied', async () => {
+    const marketRun = jest.fn().mockResolvedValue({
+      summary: 'market evidence',
+      sources: [
+        { id: 'market-source', kind: 'market', title: 'Yahoo Finance' },
+      ],
+      warnings: [],
+    });
+    const portfolioRun = jest.fn().mockReturnValue({
+      recommendation: {
+        status: 'infeasible',
+        candidate: {
+          weights: { AAPL: 100 },
+          expectedReturnPercent: 1,
+          dividendYieldPercent: 0.35,
+          weightedBeta: 1,
+        },
+        violations: [],
+        currentWeights: { AAPL: 100 },
+      },
+      result: {
+        summary: 'portfolio evidence',
+        sources: [
+          { id: 'portfolio', kind: 'market', title: 'Portfolio optimization' },
+        ],
+        warnings: [],
+      },
+    });
+    const workflow = new FinancialAnalysisWorkflow({
+      router: routerOf({
+        runMarket: false,
+        runRag: false,
+        runNews: true,
+        period: '1y',
+        rationale: ['latest portfolio news'],
+      }),
+      marketAgent: { run: marketRun },
+      ragAgent: { run: jest.fn().mockResolvedValue(emptyResult) },
+      newsAgent: {
+        run: jest.fn().mockResolvedValue({
+          summary: 'news evidence',
+          sources: [{ id: 'news-source', kind: 'news', title: 'Latest news' }],
+          warnings: [],
+        }),
+      },
+      portfolioAgent: { run: portfolioRun },
+      synthesisAgent: {
+        run: jest.fn().mockResolvedValue({
+          answer: 'Portfolio news.',
+          citations: ['news-source'],
+          warnings: [],
+        }),
+      },
+    });
+
+    const result = await workflow.analyze({
+      query: 'What do the latest news say about the portfolio?',
+      tickers: ['AAPL'],
+      portfolio: {
+        holdings: [{ ticker: 'AAPL', shares: 100 }],
+        constraints: {
+          maxRisk: 'medium',
+          minDividendYield: 2,
+          sector: 'technology',
+        },
+      },
+    });
+
+    expect(marketRun).toHaveBeenCalledWith({ tickers: ['AAPL'], period: '1y' });
+    expect(portfolioRun).toHaveBeenCalledTimes(1);
+    expect(result.decision.runMarket).toBe(true);
+  });
+
+  it('answers with guidance when the router selects no specialists', async () => {
+    const marketRun = jest.fn();
+    const ragRun = jest.fn();
+    const newsRun = jest.fn();
+    const synthesisRun = jest.fn();
+    const workflow = new FinancialAnalysisWorkflow({
+      router: routerOf({
+        runMarket: false,
+        runRag: false,
+        runNews: false,
+        period: '1y',
+        rationale: ['query does not need financial analysis'],
+      }),
+      marketAgent: { run: marketRun },
+      ragAgent: { run: ragRun },
+      newsAgent: { run: newsRun },
+      portfolioAgent: { run: jest.fn() },
+      synthesisAgent: { run: synthesisRun },
+    });
+
+    const result = await workflow.analyze({
+      query: 'Hello, how are you?',
+      tickers: [],
+    });
+
+    expect(marketRun).not.toHaveBeenCalled();
+    expect(ragRun).not.toHaveBeenCalled();
+    expect(newsRun).not.toHaveBeenCalled();
+    expect(synthesisRun).not.toHaveBeenCalled();
+    expect(result.status).toBe('partial');
+    expect(result.answer).toContain('contact support');
+    expect(result.sources).toEqual([]);
+    expect(result.warnings).toContain(
+      'No specialist agents were selected for this query.',
+    );
   });
 });

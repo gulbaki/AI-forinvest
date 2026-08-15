@@ -30,7 +30,7 @@ export function createGeminiStructuredLlm(
     apiKey: environment.GEMINI_API_KEY,
     model: environment.GEMINI_MODEL,
     temperature: 0,
-    maxRetries: 0,
+    maxRetries: 2,
   });
 
   return new LangChainStructuredLlm(model);

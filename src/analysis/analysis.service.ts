@@ -57,7 +57,7 @@ export class AnalysisService {
   constructor(
     @Inject(FINANCIAL_WORKFLOW_PROVIDER)
     private readonly workflowProvider: FinancialWorkflowProvider,
-  ) {}
+  ) { }
 
   async analyze(request: AnalyzeRequest): Promise<AnalyzeResponse> {
     if (
@@ -78,9 +78,9 @@ export class AnalysisService {
         request.portfolio === undefined || request.constraints === undefined
           ? undefined
           : {
-              holdings: request.portfolio,
-              constraints: request.constraints,
-            },
+            holdings: request.portfolio,
+            constraints: request.constraints,
+          },
     };
     try {
       const output = await this.workflowProvider.get().analyze(workflowInput);

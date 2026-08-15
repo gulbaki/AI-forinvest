@@ -33,4 +33,5 @@ describe('LangChainStructuredLlm', () => {
       }),
     ).rejects.toThrow();
   });
+
 });

@@ -3,7 +3,7 @@ import { fakeModel } from '@langchain/core/testing';
 import { createGeminiStructuredLlm } from './gemini-structured-llm.factory.js';
 
 describe('createGeminiStructuredLlm', () => {
-  it('creates a deterministic Gemini model with framework retries disabled', () => {
+  it('creates a deterministic Gemini model with bounded framework retries', () => {
     const configs: unknown[] = [];
 
     createGeminiStructuredLlm(
@@ -22,7 +22,7 @@ describe('createGeminiStructuredLlm', () => {
         apiKey: 'gemini-test-key',
         model: 'gemini-2.5-flash',
         temperature: 0,
-        maxRetries: 0,
+        maxRetries: 2,
       },
     ]);
   });
