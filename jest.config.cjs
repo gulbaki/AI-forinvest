@@ -7,7 +7,8 @@ module.exports = {
     "^.+\\.ts$": ["ts-jest", { tsconfig: "tsconfig.json" }]
   },
   moduleNameMapper: {
-    "^(\\.{1,2}/.*)\\.js$": "$1"
+    "^(\\.{1,2}/.*)\\.js$": "$1",
+    "^uuid$": "<rootDir>/test/support/uuid-shim.cjs"
   },
   collectCoverageFrom: ["src/**/*.ts", "!src/main.ts"],
   coverageDirectory: "coverage",
