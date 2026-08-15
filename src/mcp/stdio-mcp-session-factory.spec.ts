@@ -20,13 +20,16 @@ describe('StdioMcpSessionFactory', () => {
       args: ['tavily-mcp'],
     };
     const receivedConfigs: McpServerConfig[] = [];
+    const receivedTimeouts: number[] = [];
     const factory = new StdioMcpSessionFactory(
       {
         'yahoo-finance': yahooConfig,
         'tavily-search': tavilyConfig,
       },
-      (config) => {
+      7_500,
+      (config, timeoutMs) => {
         receivedConfigs.push(config);
+        receivedTimeouts.push(timeoutMs);
         return Promise.resolve(session);
       },
     );
@@ -35,5 +38,6 @@ describe('StdioMcpSessionFactory', () => {
 
     expect(result).toBe(session);
     expect(receivedConfigs).toEqual([yahooConfig]);
+    expect(receivedTimeouts).toEqual([7_500]);
   });
 });

@@ -9,6 +9,8 @@ describe('createMcpServerConfigs', () => {
     expect(configs['yahoo-finance']).toMatchObject({
       command: 'uvx',
       args: [
+        '--with',
+        'mcp<2',
         '--from',
         'git+https://github.com/Alex2Yang97/yahoo-finance-mcp@241e52316729474cabfb3e338a74c0e6ad4b25e0',
         'yahoo-finance-mcp',

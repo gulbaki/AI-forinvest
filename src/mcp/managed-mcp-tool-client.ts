@@ -1,3 +1,5 @@
+import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
+
 import { runWithRetry } from '../common/resilience/retry.js';
 import { extractMcpText } from './mcp-content.js';
 import type { McpToolPort, McpToolRequest } from './mcp-tool.port.js';
@@ -11,13 +13,6 @@ export interface McpSessionFactory {
   connect(server: McpToolRequest['server']): Promise<McpSession>;
 }
 
-export class McpTimeoutError extends Error {
-  constructor(operation: string, timeoutMs: number) {
-    super(`${operation} timed out after ${timeoutMs}ms`);
-    this.name = 'McpTimeoutError';
-  }
-}
-
 export class McpToolExecutionError extends Error {
   constructor(message: string) {
     super(message);
@@ -25,9 +20,14 @@ export class McpToolExecutionError extends Error {
   }
 }
 
+const TRANSIENT_MCP_ERROR_CODES: ReadonlySet<number> = new Set([
+  ErrorCode.RequestTimeout,
+  ErrorCode.ConnectionClosed,
+]);
+
 export function isTransientMcpError(error: unknown): boolean {
-  if (error instanceof McpTimeoutError) {
-    return true;
+  if (error instanceof McpError) {
+    return TRANSIENT_MCP_ERROR_CODES.has(error.code);
   }
   if (error instanceof McpToolExecutionError) {
     return false;
@@ -41,28 +41,6 @@ export function isTransientMcpError(error: unknown): boolean {
     typeof code === 'string' &&
     ['ECONNRESET', 'ECONNREFUSED', 'EPIPE', 'ETIMEDOUT'].includes(code)
   );
-}
-
-async function withTimeout<T>(
-  operation: Promise<T>,
-  label: string,
-  timeoutMs: number,
-): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(
-      () => reject(new McpTimeoutError(label, timeoutMs)),
-      timeoutMs,
-    );
-  });
-
-  try {
-    return await Promise.race([operation, timeout]);
-  } finally {
-    if (timer !== undefined) {
-      clearTimeout(timer);
-    }
-  }
 }
 
 function assertSuccessfulResult(result: unknown): void {
@@ -89,8 +67,7 @@ export class ManagedMcpToolClient implements McpToolPort {
   constructor(
     private readonly sessionFactory: McpSessionFactory,
     private readonly shouldRetry: (error: unknown) => boolean,
-    private readonly timeoutMs = 15_000,
-  ) {}
+  ) { }
 
   async callTool(request: McpToolRequest): Promise<unknown> {
     if (this.closed) {
@@ -101,15 +78,11 @@ export class ManagedMcpToolClient implements McpToolPort {
       async () => {
         const session = await this.getSession(request.server);
         try {
-          const result = await withTimeout(
-            session.callTool(request),
-            `${request.server}.${request.tool}`,
-            this.timeoutMs,
-          );
+          const result = await session.callTool(request);
           assertSuccessfulResult(result);
           return result;
         } catch (error) {
-          await this.evictSession(request.server, session);
+          this.evictSession(request.server, session);
           throw error;
         }
       },
@@ -154,21 +127,7 @@ export class ManagedMcpToolClient implements McpToolPort {
   private async connectSession(
     server: McpToolRequest['server'],
   ): Promise<McpSession> {
-    const pendingSession = this.sessionFactory.connect(server);
-    let session: McpSession;
-
-    try {
-      session = await withTimeout(
-        pendingSession,
-        `${server}.connect`,
-        this.timeoutMs,
-      );
-    } catch (error) {
-      void pendingSession
-        .then(async (session) => this.safeClose(session))
-        .catch(() => undefined);
-      throw error;
-    }
+    const session = await this.sessionFactory.connect(server);
 
     if (this.closed) {
       await this.safeClose(session);
@@ -178,19 +137,20 @@ export class ManagedMcpToolClient implements McpToolPort {
     return session;
   }
 
-  private async evictSession(
+  private evictSession(
     server: McpToolRequest['server'],
     session: McpSession,
-  ): Promise<void> {
+  ): void {
     if (this.sessions.get(server) === session) {
       this.sessions.delete(server);
     }
-    await this.safeClose(session);
+    // Fire-and-forget: a hanging close must not delay the original failure.
+    void this.safeClose(session);
   }
 
   private async safeClose(session: McpSession): Promise<void> {
     try {
-      await withTimeout(session.close(), 'mcp.session.close', this.timeoutMs);
+      await session.close();
     } catch {
       // Cleanup is best-effort and must not hide the original failure.
     }

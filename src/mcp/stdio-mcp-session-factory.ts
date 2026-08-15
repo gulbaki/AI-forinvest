@@ -14,6 +14,7 @@ export type McpServerConfig = StdioServerParameters;
 
 export type McpSessionConnector = (
   config: McpServerConfig,
+  timeoutMs: number,
 ) => Promise<McpSession>;
 
 export type McpServerConfigs = Record<
@@ -22,13 +23,20 @@ export type McpServerConfigs = Record<
 >;
 
 class SdkMcpSession implements McpSession {
-  constructor(private readonly client: Client) {}
+  constructor(
+    private readonly client: Client,
+    private readonly timeoutMs: number,
+  ) {}
 
   callTool(request: McpToolRequest): Promise<unknown> {
-    return this.client.callTool({
-      name: request.tool,
-      arguments: request.arguments,
-    });
+    return this.client.callTool(
+      {
+        name: request.tool,
+        arguments: request.arguments,
+      },
+      undefined,
+      { timeout: this.timeoutMs },
+    );
   }
 
   close(): Promise<void> {
@@ -36,23 +44,33 @@ class SdkMcpSession implements McpSession {
   }
 }
 
-async function connectSdkSession(config: McpServerConfig): Promise<McpSession> {
+async function connectSdkSession(
+  config: McpServerConfig,
+  timeoutMs: number,
+): Promise<McpSession> {
   const client = new Client({
     name: 'financial-intelligence-system',
     version: '0.1.0',
   });
   const transport = new StdioClientTransport(config);
-  await client.connect(transport);
-  return new SdkMcpSession(client);
+  try {
+    await client.connect(transport, { timeout: timeoutMs });
+  } catch (error) {
+    // A timed-out connect can leave a spawned server process behind.
+    await client.close().catch(() => undefined);
+    throw error;
+  }
+  return new SdkMcpSession(client, timeoutMs);
 }
 
 export class StdioMcpSessionFactory implements McpSessionFactory {
   constructor(
     private readonly configs: McpServerConfigs,
+    private readonly timeoutMs = 15_000,
     private readonly connector: McpSessionConnector = connectSdkSession,
   ) {}
 
   connect(server: McpToolRequest['server']): Promise<McpSession> {
-    return this.connector(this.configs[server]);
+    return this.connector(this.configs[server], this.timeoutMs);
   }
 }

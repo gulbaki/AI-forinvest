@@ -18,6 +18,10 @@ export function createMcpServerConfigs(
     'yahoo-finance': {
       command: 'uvx',
       args: [
+        // The pinned revision does not constrain its `mcp` dependency, and
+        // mcp 2.0.0 removed the `mcp.server.fastmcp` module the server imports.
+        '--with',
+        'mcp<2',
         '--from',
         `git+https://github.com/Alex2Yang97/yahoo-finance-mcp@${YAHOO_FINANCE_MCP_REVISION}`,
         'yahoo-finance-mcp',

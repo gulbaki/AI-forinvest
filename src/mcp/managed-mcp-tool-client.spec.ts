@@ -1,8 +1,9 @@
+import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
+
 import type { McpToolRequest } from './mcp-tool.port.js';
 import {
   isTransientMcpError,
   ManagedMcpToolClient,
-  McpTimeoutError,
   McpToolExecutionError,
   type McpSession,
   type McpSessionFactory,
@@ -33,6 +34,23 @@ class FakeSessionFactory implements McpSessionFactory {
     return Promise.resolve(this.session);
   }
 }
+
+describe('isTransientMcpError', () => {
+  it('treats SDK timeouts and closed connections as transient', () => {
+    expect(
+      isTransientMcpError(new McpError(ErrorCode.RequestTimeout, 'timed out')),
+    ).toBe(true);
+    expect(
+      isTransientMcpError(new McpError(ErrorCode.ConnectionClosed, 'closed')),
+    ).toBe(true);
+    expect(
+      isTransientMcpError(new McpError(ErrorCode.InvalidRequest, 'invalid')),
+    ).toBe(false);
+    expect(isTransientMcpError(new McpToolExecutionError('bad ticker'))).toBe(
+      false,
+    );
+  });
+});
 
 describe('ManagedMcpToolClient', () => {
   it('reuses a server session and closes it during shutdown', async () => {
@@ -67,7 +85,7 @@ describe('ManagedMcpToolClient', () => {
     const factory: McpSessionFactory = {
       connect: connect.mockResolvedValue(session),
     };
-    const client = new ManagedMcpToolClient(factory, isTransientMcpError, 100);
+    const client = new ManagedMcpToolClient(factory, isTransientMcpError);
 
     await expect(
       client.callTool({
@@ -80,16 +98,17 @@ describe('ManagedMcpToolClient', () => {
     expect(connect).toHaveBeenCalledTimes(1);
   });
 
-  it('times out a hanging call and closes its session', async () => {
+  it('evicts the session when the SDK reports a request timeout', async () => {
     const close = jest.fn().mockResolvedValue(undefined);
     const session: McpSession = {
-      callTool: jest.fn(() => new Promise(() => undefined)),
+      callTool: jest
+        .fn()
+        .mockRejectedValue(new McpError(ErrorCode.RequestTimeout, 'timed out')),
       close,
     };
     const client = new ManagedMcpToolClient(
       { connect: jest.fn().mockResolvedValue(session) },
       () => false,
-      5,
     );
 
     await expect(
@@ -98,7 +117,7 @@ describe('ManagedMcpToolClient', () => {
         tool: 'tavily_search',
         arguments: { query: 'AAPL' },
       }),
-    ).rejects.toBeInstanceOf(McpTimeoutError);
+    ).rejects.toBeInstanceOf(McpError);
     expect(close).toHaveBeenCalledTimes(1);
   });
 
@@ -120,11 +139,7 @@ describe('ManagedMcpToolClient', () => {
       .fn()
       .mockResolvedValueOnce(broken)
       .mockResolvedValueOnce(healthy);
-    const client = new ManagedMcpToolClient(
-      { connect },
-      isTransientMcpError,
-      100,
-    );
+    const client = new ManagedMcpToolClient({ connect }, isTransientMcpError);
 
     await expect(
       client.callTool({
@@ -146,7 +161,7 @@ describe('ManagedMcpToolClient', () => {
           resolveConnection = resolve;
         }),
     );
-    const client = new ManagedMcpToolClient({ connect }, () => false, 100);
+    const client = new ManagedMcpToolClient({ connect }, () => false);
     const request: McpToolRequest = {
       server: 'yahoo-finance',
       tool: 'get_stock_info',
@@ -166,43 +181,16 @@ describe('ManagedMcpToolClient', () => {
     expect(session.closeCount).toBe(1);
   });
 
-  it('closes a connection that succeeds after its deadline', async () => {
-    const lateClose = jest.fn().mockResolvedValue(undefined);
-    const lateSession: McpSession = {
-      callTool: jest.fn(),
-      close: lateClose,
-    };
-    let resolveConnection: ((value: McpSession) => void) | undefined;
-    const connect = jest.fn(
-      () =>
-        new Promise<McpSession>((resolve) => {
-          resolveConnection = resolve;
-        }),
-    );
-    const client = new ManagedMcpToolClient({ connect }, () => false, 5);
-
-    await expect(
-      client.callTool({
-        server: 'yahoo-finance',
-        tool: 'get_stock_info',
-        arguments: { ticker: 'AAPL' },
-      }),
-    ).rejects.toBeInstanceOf(McpTimeoutError);
-    resolveConnection?.(lateSession);
-    await new Promise((resolve) => setImmediate(resolve));
-
-    expect(lateClose).toHaveBeenCalledTimes(1);
-  });
-
-  it('does not let a hanging close hide the original timeout', async () => {
+  it('does not let a hanging close hide the original failure', async () => {
     const session: McpSession = {
-      callTool: jest.fn(() => new Promise(() => undefined)),
+      callTool: jest
+        .fn()
+        .mockRejectedValue(new McpError(ErrorCode.RequestTimeout, 'timed out')),
       close: jest.fn(() => new Promise(() => undefined)),
     };
     const client = new ManagedMcpToolClient(
       { connect: jest.fn().mockResolvedValue(session) },
       () => false,
-      5,
     );
 
     await expect(
@@ -211,7 +199,7 @@ describe('ManagedMcpToolClient', () => {
         tool: 'tavily_search',
         arguments: { query: 'AAPL' },
       }),
-    ).rejects.toBeInstanceOf(McpTimeoutError);
+    ).rejects.toBeInstanceOf(McpError);
   });
 
   it('closes an in-flight connection that finishes after client shutdown', async () => {
@@ -231,7 +219,6 @@ describe('ManagedMcpToolClient', () => {
         ),
       },
       () => false,
-      100,
     );
     const toolCall = client.callTool({
       server: 'yahoo-finance',
