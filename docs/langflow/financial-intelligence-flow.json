@@ -4,7 +4,7 @@
   "description": "Visual companion for the production LangGraph workflow. The NestJS API remains the runtime source of truth.",
   "endpoint_name": null,
   "is_component": false,
-  "locked": true,
+  "locked": false,
   "tags": ["finance", "multi-agent", "langgraph", "reference"],
   "data": {
     "nodes": [

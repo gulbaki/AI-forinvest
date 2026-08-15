@@ -24,5 +24,23 @@ services:
       - chroma_data:/data
     restart: unless-stopped
 
+  langflow:
+    image: langflowai/langflow:1.11.0
+    profiles:
+      - visual
+    environment:
+      LANGFLOW_AUTO_LOGIN: "true"
+      LANGFLOW_LOAD_FLOWS_PATH: /app/flows
+    ports:
+      - "7860:7860"
+    volumes:
+      - ./docs/langflow:/app/flows:ro
+      - langflow_data:/app/langflow
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   chroma_data:
+  langflow_data:
