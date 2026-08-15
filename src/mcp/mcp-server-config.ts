@@ -1,8 +1,9 @@
 import { resolve } from 'node:path';
 
+import type { StdioConnection } from '@langchain/mcp-adapters';
 import { getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js';
 
-import type { McpServerConfigs } from './stdio-mcp-session-factory.js';
+import type { McpToolRequest } from './mcp-tool.port.js';
 
 export const YAHOO_FINANCE_MCP_REVISION =
   '241e52316729474cabfb3e338a74c0e6ad4b25e0';
@@ -10,6 +11,8 @@ export const YAHOO_FINANCE_MCP_REVISION =
 export interface McpServerConfigInput {
   tavilyApiKey: string;
 }
+
+export type McpServerConfigs = Record<McpToolRequest['server'], StdioConnection>;
 
 export function createMcpServerConfigs(
   input: McpServerConfigInput,

@@ -1,13 +1,10 @@
 import type { OnModuleDestroy } from '@nestjs/common';
+import { MultiServerMCPClient } from '@langchain/mcp-adapters';
 
 import { createGeminiStructuredLlm } from '../ai/gemini-structured-llm.factory.js';
 import { EnvironmentSchema } from '../config/environment.js';
-import {
-  isTransientMcpError,
-  ManagedMcpToolClient,
-} from '../mcp/managed-mcp-tool-client.js';
+import { LangchainMcpToolClient } from '../mcp/langchain-mcp-tool-client.js';
 import { createMcpServerConfigs } from '../mcp/mcp-server-config.js';
-import { StdioMcpSessionFactory } from '../mcp/stdio-mcp-session-factory.js';
 import { MarketAgent } from '../market/market-agent.js';
 import { NewsAgent } from '../news/news-agent.js';
 import { PortfolioAgent } from '../portfolio/portfolio-agent.js';
@@ -25,7 +22,7 @@ export class RuntimeWorkflowProvider
   implements FinancialWorkflowProvider, OnModuleDestroy
 {
   private workflow?: FinancialAnalysisWorkflow;
-  private mcpClient?: ManagedMcpToolClient;
+  private mcpClient?: LangchainMcpToolClient;
 
   constructor(private readonly environment: NodeJS.ProcessEnv) {}
 
@@ -37,11 +34,16 @@ export class RuntimeWorkflowProvider
     const environment = EnvironmentSchema.parse(this.environment);
     const embeddings = createGeminiEmbeddingProvider(environment);
     const vectorStore = createChromaVectorStore(environment, embeddings);
-    const mcpFactory = new StdioMcpSessionFactory(
-      createMcpServerConfigs({ tavilyApiKey: environment.TAVILY_API_KEY }),
+    const multiServerClient = new MultiServerMCPClient({
+      mcpServers: createMcpServerConfigs({
+        tavilyApiKey: environment.TAVILY_API_KEY,
+      }),
+      throwOnLoadError: true,
+    });
+    this.mcpClient = new LangchainMcpToolClient(
+      multiServerClient,
       environment.MCP_TIMEOUT_MS,
     );
-    this.mcpClient = new ManagedMcpToolClient(mcpFactory, isTransientMcpError);
     const llm = createGeminiStructuredLlm(environment);
 
     this.workflow = new FinancialAnalysisWorkflow({

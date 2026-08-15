@@ -70,7 +70,7 @@ The system records structured information that can be inspected safely:
 
 - Supervisor routing flags and short rationale labels;
 - graph node transitions and LangChain/LangGraph run names;
-- MCP tool names and bounded retry outcomes;
+- MCP tool names and call outcomes;
 - document/page/URL source references;
 - deterministic portfolio calculations;
 - warnings, failures, status, and duration.
@@ -237,7 +237,7 @@ npm audit --omit=dev
 
 Important test groups include:
 
-- MCP configuration, stdio sessions, reuse, retry, and close behavior;
+- MCP configuration, tool resolution/caching, result wrapping, and close behavior;
 - five-year Market Agent routing;
 - document loading (PDF/DOCX/Markdown), chunk metadata, and embeddings;
 - five-query RAG retrieval evaluation;
@@ -254,7 +254,7 @@ src/
   analysis/        NestJS API and response service
   cli/             Document ingestion command
   market/          Yahoo Finance Market Agent
-  mcp/             MCP session and stdio adapters
+  mcp/             MultiServerMCPClient adapter and stdio server configuration
   news/            Tavily Search News Agent
   orchestration/   Supervisor and LangGraph workflow
   portfolio/       Deterministic constraint optimizer
@@ -282,7 +282,7 @@ docs/langflow/     Importable visual companion
 ## External integrations
 
 Yahoo MCP is revision-pinned in `src/mcp/mcp-server-config.ts`, while Tavily MCP is exact-version pinned in `package.json` and `package-lock.json` for reproducible demos. The Yahoo launch also constrains its Python dependency with `--with "mcp<2"`, because the pinned server revision imports `mcp.server.fastmcp`, which the mcp 2.0.0 SDK removed. The first Yahoo MCP launch still requires network access so `uvx` can populate its cache.
-MCP connections and tool calls use the MCP SDK request deadline (configurable via `MCP_TIMEOUT_MS`), one bounded transient retry, shared in-flight sessions, and best-effort cleanup. Yahoo responses are validated so the upstream server's plain-text error messages cannot be cited as market data.
+The MCP session layer is `@langchain/mcp-adapters`' `MultiServerMCPClient` (`src/mcp/langchain-mcp-tool-client.ts`), which owns both stdio server connections and manages tool discovery/invocation over them. `MCP_TIMEOUT_MS` is still honored: it is passed as the per-call `timeout` on every `tool.invoke(...)`, which the adapter forwards to the underlying MCP SDK request. `@langchain/mcp-adapters` does not offer an equivalent of the bounded transient retry the hand-rolled session layer used to perform on individual tool calls — a failed tool call now surfaces immediately as a thrown error, and connection-level recovery (e.g. stdio process restarts) relies entirely on the library's own defaults, which are disabled unless a server config opts in. Yahoo responses are validated so the upstream server's plain-text error messages cannot be cited as market data.
 
 - [Yahoo Finance MCP](https://github.com/Alex2Yang97/yahoo-finance-mcp)
 - [Tavily MCP](https://docs.tavily.com/documentation/mcp)
