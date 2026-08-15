@@ -217,7 +217,6 @@ export class FinancialAnalysisWorkflow {
           }),
         ),
       )
-      .addNode('specialistsDone', () => ({}))
       .addNode('portfolio', async (state) => {
         if (state.portfolioRequest === undefined) {
           return {};
@@ -297,10 +296,9 @@ export class FinancialAnalysisWorkflow {
         },
         ['market', 'rag', 'news', END],
       )
-      .addEdge('market', 'specialistsDone')
-      .addEdge('rag', 'specialistsDone')
-      .addEdge('news', 'specialistsDone')
-      .addEdge('specialistsDone', 'portfolio')
+      .addEdge('market', 'portfolio')
+      .addEdge('rag', 'portfolio')
+      .addEdge('news', 'portfolio')
       .addEdge('portfolio', 'synthesis')
       .addEdge('synthesis', END)
       .compile();
