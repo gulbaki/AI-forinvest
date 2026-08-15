@@ -56,49 +56,4 @@ describe('LlmSupervisorRouter', () => {
 
     expect(parsed.success).toBe(false);
   });
-
-  it.each([
-    {
-      query: "How has AAPL's financial performance been over the last 5 years?",
-      expected: { runMarket: true, runRag: true, period: '5y' },
-    },
-    {
-      query: "What are MSFT's risk factors?",
-      expected: { runRag: true },
-    },
-    {
-      query: 'What trends are being seen in the Tech sector?',
-      expected: { runRag: true },
-    },
-    {
-      query: 'Optimize this portfolio',
-      expected: { runMarket: true },
-    },
-    {
-      query: 'What do the latest news say about the portfolio?',
-      expected: { runNews: true },
-    },
-  ])('enforces required evidence for "$query"', async ({ query, expected }) => {
-    const unreliableDecision: SupervisorDecision = {
-      runMarket: false,
-      runRag: false,
-      runNews: false,
-      period: '1y',
-      rationale: [],
-    };
-    const llm: StructuredLlmPort = {
-      invoke: jest.fn(
-        <T extends Record<string, unknown>>(
-          request: StructuredLlmRequest<T>,
-        ): Promise<T> => {
-          void request;
-          return Promise.resolve(unreliableDecision as unknown as T);
-        },
-      ),
-    };
-
-    await expect(new LlmSupervisorRouter(llm).route(query)).resolves.toEqual(
-      expect.objectContaining(expected),
-    );
-  });
 });

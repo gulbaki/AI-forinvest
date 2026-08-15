@@ -22,7 +22,7 @@ export interface SupervisorRouterPort {
 
 const SUPERVISOR_SYSTEM_PROMPT = [
   'You are the supervisor of a financial analysis system.',
-  'Decide which specialist agents a query needs. Select only the agents required to answer it; at least one must be selected.',
+  'Decide which specialist agents a query needs. Select only the agents required to answer it; if the query does not need any financial analysis at all, select no agents.',
   '- runMarket: the query needs market data such as prices, historical performance, returns, dividends, company fundamentals, or portfolio optimization inputs (Yahoo Finance).',
   '- runRag: the query can be answered from company filings and reports, such as 10-K risk factors, reported financial performance, or sector and industry analysis documents.',
   '- runNews: the query asks about latest news, current events, or recent developments.',
@@ -33,44 +33,12 @@ const SUPERVISOR_SYSTEM_PROMPT = [
 export class LlmSupervisorRouter implements SupervisorRouterPort {
   constructor(private readonly llm: StructuredLlmPort) {}
 
-  async route(query: string): Promise<SupervisorDecision> {
-    const decision = await this.llm.invoke({
+  route(query: string): Promise<SupervisorDecision> {
+    return this.llm.invoke({
       runName: 'supervisor-router',
       systemPrompt: SUPERVISOR_SYSTEM_PROMPT,
       userPrompt: query,
       schema: SupervisorDecisionSchema,
     });
-    const normalized = query.toLowerCase();
-    const isPerformance = normalized.includes('performance');
-    const isFiveYear = /\b(?:last|past)\s+5\s+years?\b/u.test(normalized);
-    const needsMarket = isPerformance || normalized.includes('optimize');
-    const needsRag =
-      isPerformance ||
-      normalized.includes('risk factor') ||
-      (normalized.includes('trend') && normalized.includes('sector'));
-    const needsNews = normalized.includes('news') || normalized.includes('latest');
-    const guarded: SupervisorDecision = {
-      ...decision,
-      runMarket: decision.runMarket || needsMarket,
-      runRag: decision.runRag || needsRag,
-      runNews: decision.runNews || needsNews,
-      period: isFiveYear ? '5y' : decision.period,
-    };
-
-    const wasAdjusted =
-      guarded.runMarket !== decision.runMarket ||
-      guarded.runRag !== decision.runRag ||
-      guarded.runNews !== decision.runNews ||
-      guarded.period !== decision.period;
-
-    return wasAdjusted
-      ? {
-          ...guarded,
-          rationale: [
-            ...decision.rationale,
-            'deterministic guard: required evidence for a challenge query',
-          ],
-        }
-      : guarded;
   }
 }
