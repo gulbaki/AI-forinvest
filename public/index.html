@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="icon" href="data:," />
+<title>Financial Intelligence</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --surface: #ffffff;
+    --text: #1a1f2b;
+    --muted: #5c6472;
+    --border: #e3e6eb;
+    --accent: #2457d6;
+    --accent-soft: #e8eefc;
+    --ok: #1a7f4b;
+    --ok-soft: #e4f4ec;
+    --warn: #9a6700;
+    --warn-soft: #fff3d6;
+    --bad: #b42318;
+    --bad-soft: #fdebe9;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #10141c;
+      --surface: #171d28;
+      --text: #e8ebf1;
+      --muted: #98a1b3;
+      --border: #2a3242;
+      --accent: #7da2ff;
+      --accent-soft: #1d2c4f;
+      --ok: #4ec98a;
+      --ok-soft: #14301f;
+      --warn: #e3b341;
+      --warn-soft: #33290f;
+      --bad: #f28b82;
+      --bad-soft: #3a1a17;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .subtitle { color: var(--muted); margin: 0 0 24px; font-size: 14px; }
+  form {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+  }
+  textarea {
+    width: 100%;
+    min-height: 72px;
+    resize: vertical;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+    padding: 10px 12px;
+  }
+  textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .examples { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+  .chip {
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--muted);
+    border-radius: 999px;
+    padding: 4px 12px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .chip:hover { border-color: var(--accent); color: var(--accent); }
+  .actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  label.portfolio { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 13px; cursor: pointer; }
+  button.submit {
+    margin-left: auto;
+    background: var(--accent);
+    color: #fff;
+    border: 0;
+    border-radius: 8px;
+    padding: 9px 22px;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button.submit:disabled { opacity: 0.55; cursor: wait; }
+  /* Visibility is toggled via inline styles in JS; do not set `display` here,
+     because `element.style.display = ''` cannot override a stylesheet rule. */
+  #result { margin-top: 24px; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 14px;
+  }
+  .meta { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  .badge {
+    font-size: 12px;
+    font-weight: 600;
+    border-radius: 999px;
+    padding: 3px 10px;
+  }
+  .badge.completed, .badge.feasible { background: var(--ok-soft); color: var(--ok); }
+  .badge.partial, .badge.infeasible { background: var(--warn-soft); color: var(--warn); }
+  .badge.error { background: var(--bad-soft); color: var(--bad); }
+  .badge.neutral { background: var(--accent-soft); color: var(--accent); }
+  .meta .muted { color: var(--muted); font-size: 13px; }
+  #answer { white-space: pre-wrap; }
+  h2 { font-size: 14px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 0 0 10px; }
+  ul { margin: 0; padding: 0; list-style: none; }
+  .source { padding: 8px 0; border-top: 1px solid var(--border); font-size: 14px; }
+  .source:first-child { border-top: 0; }
+  .source .kind { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--accent); margin-right: 8px; }
+  .source a { color: var(--accent); }
+  .source .excerpt { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .warning { color: var(--warn); font-size: 14px; padding: 4px 0; }
+  table { border-collapse: collapse; font-size: 14px; width: 100%; max-width: 420px; }
+  td, th { text-align: left; padding: 4px 12px 4px 0; border-bottom: 1px solid var(--border); }
+  td:last-child, th:last-child { text-align: right; }
+  .violation { color: var(--bad); font-size: 14px; padding: 4px 0; }
+  .spinner { color: var(--muted); font-size: 14px; margin-top: 16px; }
+  footer { margin-top: 40px; color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Financial Intelligence</h1>
+  <p class="subtitle">Multi-agent market, document, and news analysis. Decision support only — not investment advice.</p>
+
+  <form id="form">
+    <textarea id="query" placeholder="Ask about market performance, filings, sector trends, or portfolio optimization…" required maxlength="2000"></textarea>
+    <div class="examples" id="examples"></div>
+    <div class="actions">
+      <label class="portfolio">
+        <input type="checkbox" id="includePortfolio" />
+        Include sample portfolio (AAPL 100 / MSFT 50 / GOOGL 25, medium risk, min 2% dividend, technology)
+      </label>
+      <button class="submit" id="submit" type="submit">Analyze</button>
+    </div>
+  </form>
+
+  <p class="spinner" id="spinner" style="display:none">Running agents… this can take a while on first request.</p>
+
+  <section id="result" style="display:none">
+    <div class="card">
+      <div class="meta" id="meta"></div>
+      <div id="answer"></div>
+    </div>
+    <div class="card" id="portfolioCard" style="display:none">
+      <h2>Portfolio recommendation</h2>
+      <div id="portfolioBody"></div>
+    </div>
+    <div class="card" id="warningsCard" style="display:none">
+      <h2>Warnings</h2>
+      <ul id="warnings"></ul>
+    </div>
+    <div class="card" id="sourcesCard" style="display:none">
+      <h2>Sources</h2>
+      <ul id="sources"></ul>
+    </div>
+  </section>
+
+  <footer>POST /api/v1/analyze · <a href="/api-docs">Swagger</a> · <a href="/health">Health</a></footer>
+</main>
+
+<script>
+  'use strict';
+
+  const EXAMPLES = [
+    "How has AAPL's financial performance been over the last 5 years?",
+    "What are MSFT's risk factors?",
+    'What trends are being seen in the Tech sector?',
+    'Optimize this portfolio',
+    'What do the latest news say about the portfolio?',
+  ];
+  const PORTFOLIO_QUERIES = new Set([EXAMPLES[3], EXAMPLES[4]]);
+  const SAMPLE_PORTFOLIO = {
+    portfolio: [
+      { ticker: 'AAPL', shares: 100 },
+      { ticker: 'MSFT', shares: 50 },
+      { ticker: 'GOOGL', shares: 25 },
+    ],
+    constraints: { maxRisk: 'medium', minDividendYield: 2, sector: 'technology' },
+  };
+
+  const el = (id) => document.getElementById(id);
+
+  const examplesBox = el('examples');
+  for (const example of EXAMPLES) {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'chip';
+    chip.textContent = example;
+    chip.addEventListener('click', () => {
+      el('query').value = example;
+      el('includePortfolio').checked = PORTFOLIO_QUERIES.has(example);
+    });
+    examplesBox.append(chip);
+  }
+
+  function badge(text, kind) {
+    const span = document.createElement('span');
+    span.className = 'badge ' + kind;
+    span.textContent = text;
+    return span;
+  }
+
+  function mutedText(text) {
+    const span = document.createElement('span');
+    span.className = 'muted';
+    span.textContent = text;
+    return span;
+  }
+
+  function renderMeta(data) {
+    const meta = el('meta');
+    meta.replaceChildren(
+      badge(data.status, data.status === 'completed' ? 'completed' : 'partial'),
+      mutedText(Math.round(data.durationMs) + ' ms'),
+    );
+    const agents = Object.keys(data.agentResults ?? {});
+    if (agents.length > 0) {
+      meta.append(badge('agents: ' + agents.join(', '), 'neutral'));
+    }
+  }
+
+  function renderPortfolio(recommendation) {
+    const card = el('portfolioCard');
+    const body = el('portfolioBody');
+    if (!recommendation) { card.style.display = 'none'; return; }
+    card.style.display = '';
+    body.replaceChildren();
+
+    body.append(badge(recommendation.status, recommendation.status));
+
+    const candidate = recommendation.candidate;
+    if (candidate && candidate.weights) {
+      const table = document.createElement('table');
+      const head = table.insertRow();
+      for (const label of ['Ticker', 'Weight']) {
+        const th = document.createElement('th');
+        th.textContent = label;
+        head.append(th);
+      }
+      for (const [ticker, weight] of Object.entries(candidate.weights)) {
+        const row = table.insertRow();
+        row.insertCell().textContent = ticker;
+        row.insertCell().textContent = weight + '%';
+      }
+      const summary = document.createElement('p');
+      summary.className = 'muted';
+      summary.style.color = 'var(--muted)';
+      summary.style.fontSize = '13px';
+      summary.textContent =
+        'Expected return ' + candidate.expectedReturnPercent + '% · ' +
+        'dividend yield ' + candidate.dividendYieldPercent + '% · ' +
+        'weighted beta ' + candidate.weightedBeta;
+      body.append(table, summary);
+    }
+
+    for (const violation of recommendation.violations ?? []) {
+      const line = document.createElement('div');
+      line.className = 'violation';
+      line.textContent =
+        violation.constraint + ': required ' + violation.required +
+        ', actual ' + violation.actual + ' (shortfall ' + violation.shortfall + ')';
+      body.append(line);
+    }
+  }
+
+  function renderList(cardId, listId, items, renderItem) {
+    const card = el(cardId);
+    const list = el(listId);
+    list.replaceChildren();
+    if (!items || items.length === 0) { card.style.display = 'none'; return; }
+    card.style.display = '';
+    for (const item of items) {
+      list.append(renderItem(item));
+    }
+  }
+
+  function renderSource(source) {
+    const li = document.createElement('li');
+    li.className = 'source';
+    const kind = document.createElement('span');
+    kind.className = 'kind';
+    kind.textContent = source.kind;
+    li.append(kind);
+    if (source.url) {
+      const link = document.createElement('a');
+      link.href = source.url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = source.title;
+      li.append(link);
+    } else {
+      li.append(source.title);
+    }
+    if (source.excerpt) {
+      const excerpt = document.createElement('div');
+      excerpt.className = 'excerpt';
+      excerpt.textContent = source.excerpt.slice(0, 240) + (source.excerpt.length > 240 ? '…' : '');
+      li.append(excerpt);
+    }
+    return li;
+  }
+
+  function renderWarning(warning) {
+    const li = document.createElement('li');
+    li.className = 'warning';
+    li.textContent = warning;
+    return li;
+  }
+
+  function renderError(message) {
+    el('result').style.display = '';
+    el('meta').replaceChildren(badge('error', 'error'));
+    el('answer').textContent = message;
+    el('portfolioCard').style.display = 'none';
+    el('warningsCard').style.display = 'none';
+    el('sourcesCard').style.display = 'none';
+  }
+
+  el('form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const query = el('query').value.trim();
+    if (!query) return;
+
+    const payload = { query };
+    if (el('includePortfolio').checked) {
+      Object.assign(payload, SAMPLE_PORTFOLIO);
+    }
+
+    el('submit').disabled = true;
+    el('spinner').style.display = '';
+    el('result').style.display = 'none';
+
+    try {
+      const response = await fetch('/api/v1/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await response.json().catch(() => null);
+
+      if (!response.ok || !data) {
+        const detail = data && (data.message || data.error);
+        renderError('Request failed (' + response.status + ')' + (detail ? ': ' + (Array.isArray(detail) ? detail.join('; ') : detail) : ''));
+        return;
+      }
+
+      el('result').style.display = '';
+      renderMeta(data);
+      el('answer').textContent = data.answer || '(empty answer)';
+      renderPortfolio(data.portfolioRecommendation);
+      renderList('warningsCard', 'warnings', data.warnings, renderWarning);
+      renderList('sourcesCard', 'sources', data.sources, renderSource);
+    } catch (error) {
+      renderError('Network error: ' + (error && error.message ? error.message : error));
+    } finally {
+      el('submit').disabled = false;
+      el('spinner').style.display = 'none';
+    }
+  });
+</script>
+</body>
+</html>
